@@ -1147,40 +1147,7 @@
         // =========================================================================
         // APPELS GEMINI API (VISION / INDICES / DISTRACTEURS) + SECOURS LOCAL
         // =========================================================================
-        async function fetchWithRetry(url, payload, maxRetries = 2) {
-            let delay = 900;
-            for (let attempt = 0; attempt <= maxRetries; attempt++) {
-                const controller = new AbortController();
-                const timeoutId = window.setTimeout(() => controller.abort(), 18000);
-                try {
-                    const response = await fetch(url, {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        signal: controller.signal,
-                        body: JSON.stringify(payload)
-                    });
-                    window.clearTimeout(timeoutId);
-
-                    if (!response.ok) {
-                        if ((response.status === 429 || response.status >= 500) && attempt < maxRetries) {
-                            await new Promise(r => window.setTimeout(r, delay));
-                            delay *= 2;
-                            continue;
-                        }
-                        throw new Error(`Erreur API HTTP ${response.status}`);
-                    }
-                    return await response.json();
-                } catch (err) {
-                    window.clearTimeout(timeoutId);
-                    if (attempt < maxRetries) {
-                        await new Promise(r => window.setTimeout(r, delay));
-                        delay *= 2;
-                        continue;
-                    }
-                    throw err;
-                }
-            }
-        }
+        async function fetchWithRetry(url, payload, maxRetries = 2, timeoutMs = 18000) {
 
         async function preprocessImageForOcr(base64Data, mimeType) {
             const img = await new Promise((resolve, reject) => {
@@ -1241,16 +1208,37 @@ async function rotateDataUrl(dataUrl, degrees) {
                 .filter(w => w.length >= 3 && /[A-Za-zÀ-ÿ]/.test(w));
         }
 
+async function downscaleForAi(base64Data, mimeType) {
+            return new Promise(resolve => {
+                const img = new Image();
+                img.onload = () => {
+                    const MAX = 1568;
+                    const scale = Math.min(1, MAX / Math.max(img.width, img.height));
+                    if (scale >= 1) { resolve({ data: base64Data, mimeType }); return; }
+                    const canvas = document.createElement("canvas");
+                    canvas.width = Math.round(img.width * scale);
+                    canvas.height = Math.round(img.height * scale);
+                    canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+                    resolve({ data: canvas.toDataURL("image/jpeg", 0.85).split(",")[1], mimeType: "image/jpeg" });
+                };
+                img.onerror = () => resolve({ data: base64Data, mimeType });
+                img.src = "data:" + mimeType + ";base64," + base64Data;
+            });
+        }
+
 async function extractWordsAndQuizFromImage(base64Data, mimeType) {
-            const payload = { contents: [{ role: "user", parts: [
+            showToast("Lecture magique de la photo par l'IA...", "info");
+            try {
+                const small = await downscaleForAi(base64Data, mimeType);
+                const payload = { contents: [{ role: "user", parts: [
                     {
                         text: "Extrais tous les mots d'orthographe français lisibles sur cette image de liste scolaire. Pour chaque mot, rédige un indice simple et clair adapté à un enfant (sans donner le mot exact) et propose exactement 3 variantes d'orthographe trompeuses (fautes d'orthographe fréquentes : accents, lettres muettes, doubles consonnes, sons proches) différentes du mot correct. Réponds dans l'objet JSON prévu."
                     },
-                    { inlineData: { mimeType, data: base64Data } }
+                    { inlineData: { mimeType: small.mimeType, data: small.data } }
                 ] }],
                 generationConfig: {
                     responseMimeType: "application/json",
-                   responseSchema: {
+                    responseSchema: {
                         type: "OBJECT",
                         properties: {
                             items: {
@@ -1273,10 +1261,8 @@ async function extractWordsAndQuizFromImage(base64Data, mimeType) {
                     }
                 }
             };
-
-            try {
                 const url = geminiUrl(GEMINI_VISION_MODEL);
-                const data = await fetchWithRetry(url, payload, 1);
+                const data = await fetchWithRetry(url, payload, 1, 45000);
                 const rawText = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts && data.candidates[0].content.parts[0] && data.candidates[0].content.parts[0].text) || "[]";
                 let parsed = JSON.parse(rawText);
                 if (parsed && Array.isArray(parsed.items)) parsed = parsed.items;
@@ -1293,8 +1279,8 @@ async function extractWordsAndQuizFromImage(base64Data, mimeType) {
                 console.warn("Lecture IA : aucun mot trouvé dans la réponse.");
             } catch (err) {
                 console.error("Lecture IA de la photo échouée :", err);
+                showToast("Lecture IA échouée (" + (err && err.message ? err.message : "erreur inconnue") + ") : essai local...", "warning");
             }
-            showToast("Lecture IA indisponible : essai avec la lecture locale (une minute environ)...", "info");
             return extractWordsLocalOcr(base64Data, mimeType);
         }
 
