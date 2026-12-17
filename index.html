@@ -5,7 +5,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Pro du CE1 : Multiplications + Orthomagique</title>
+<title>Pro du CE1 : Multiplications + Orthographe</title>
 <style>
   :root {
     font-family: "Comic Sans MS", "Segoe UI", system-ui, sans-serif;
@@ -193,7 +193,7 @@ function viewLogin() {
   return `
     <div class="card col">
       <h1>🏆 Pro du CE1</h1>
-      <p class="muted">Multiplications et Orthomagique</p>
+      <p class="muted">Multiplications et Orthographe</p>
       ${existing}
       <div class="center">
         <h2>Nouveau joueur</h2>
@@ -242,7 +242,7 @@ function viewHome() {
         </div>
         <div class="app-tile tile-ortho" onclick="go('ortho')">
           <span class="em">🪄</span>
-          <strong>Orthomagique</strong>
+          <strong>Orthographe</strong>
           <p>Deviens un magicien des mots !</p>
         </div>
       </div>
@@ -410,7 +410,7 @@ function viewOrtho() {
   const u = me();
   return `
     <div class="card col">
-      <h1>🪄 Orthomagique</h1>
+      <h1>🪄 Orthographe</h1>
       <p class="muted">Choisis ton sort d'orthographe !</p>
       <div class="grid">
         ${ORTHO_SETS.map((s) =>
