@@ -1,0 +1,555 @@
+---
+
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Pro du CE1 : Multiplications + Orthomagique</title>
+<style>
+  :root {
+    font-family: "Comic Sans MS", "Segoe UI", system-ui, sans-serif;
+    color: #1f2937;
+    background: linear-gradient(160deg, #eef6ff 0%, #fef6e9 100%);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; min-height: 100vh; }
+  main { max-width: 720px; margin: 0 auto; padding: 16px; }
+  .card {
+    background: #fff; border-radius: 20px; padding: 20px;
+    box-shadow: 0 4px 14px rgba(30, 64, 175, .12);
+  }
+  h1 { font-size: 1.5rem; text-align: center; color: #1d4ed8; margin: 8px 0 4px; }
+  h2 { font-size: 1.15rem; color: #b45309; margin: 0 0 12px; }
+  .center { text-align: center; }
+  .muted { color: #6b7280; font-size: .9rem; text-align: center; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+  .col { display: flex; flex-direction: column; gap: 10px; }
+  button {
+    font-family: inherit; font-size: 1rem; border: none; cursor: pointer;
+    border-radius: 14px; padding: 12px 18px; background: #3b82f6; color: #fff;
+    transition: transform .1s, box-shadow .1s;
+  }
+  button:active { transform: scale(.96); }
+  button.big { font-size: 1.1rem; padding: 14px 24px; box-shadow: 0 3px 8px rgba(59,130,246,.35); }
+  button.ghost { background: #e5e7eb; color: #374151; }
+  button.correct { background: #16a34a; }
+  button.wrong { background: #ef4444; }
+  button:disabled { opacity: .6; cursor: default; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; }
+  .table-btn { font-size: 1.3rem; font-weight: bold; background: #fde68a; color: #92400e; padding: 16px 0; position: relative; }
+  .table-btn .medal { position: absolute; top: -8px; right: -4px; font-size: 1.1rem; }
+  .avatar-btn { font-size: 2rem; background: #f3f4f6; border: 3px solid transparent; padding: 8px; border-radius: 16px; }
+  .avatar-btn.selected { border-color: #3b82f6; background: #dbeafe; }
+  .user-chip {
+    background: #f9fafb; border: 2px solid #e5e7eb; border-radius: 16px;
+    padding: 10px 14px; cursor: pointer; font-size: 1rem; text-align: center;
+  }
+  .user-chip:hover { border-color: #3b82f6; }
+  .app-tile {
+    flex: 1 1 240px; border-radius: 20px; padding: 22px; color: #fff; cursor: pointer;
+    text-align: center; box-shadow: 0 4px 12px rgba(0,0,0,.15);
+  }
+  .app-tile .em { font-size: 3rem; display: block; }
+  .app-tile p { margin: 6px 0 0; font-size: .95rem; opacity: .95; }
+  .tile-mult { background: linear-gradient(140deg, #3b82f6, #1d4ed8); }
+  .tile-ortho { background: linear-gradient(140deg, #f59e0b, #b45309); }
+  .stars { font-size: 1.1rem; }
+  .object { font-size: 1.6rem; }
+  .groups { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; margin: 14px 0; }
+  .group { background: #f0f9ff; border-radius: 14px; padding: 8px; display: flex; flex-wrap: wrap; gap: 4px; max-width: 120px; }
+  .feedback { min-height: 2.2rem; font-size: 1.2rem; font-weight: bold; text-align: center; margin: 10px 0; }
+  .ok { color: #16a34a; } .ko { color: #dc2626; }
+  .progress { background: #e5e7eb; border-radius: 10px; height: 14px; overflow: hidden; }
+  .progress > div { background: #3b82f6; height: 100%; transition: width .3s; }
+  .answer-btns { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 14px; }
+  .answer-btns button { font-size: 1.15rem; padding: 12px 22px; background: #f59e0b; }
+  input[type="text"] {
+    font-family: inherit; font-size: 1.1rem; padding: 12px 14px;
+    border: 3px solid #93c5fd; border-radius: 14px; width: 100%; max-width: 320px;
+    text-align: center;
+  }
+  .topbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .hidden { display: none; }
+  .word-list { line-height: 2; font-size: 1.2rem; text-align: center; }
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+/* =================================================================
+   APPLI CE1 FUSIONNÉE : Multiplications + Orthomagique
+   - STATE   : source de vérité unique
+   - ACTIONS : fonctions qui modifient STATE puis render()
+   - VIEWS   : une fonction par écran
+   - Sauvegarde localStorage, repli mémoire si indisponible
+   ================================================================= */
+
+// ---------- DONNÉES ----------
+const AVATARS = ["🦖", "🦕", "🐲", "🦎", "🦊", "🐼", "🦄", "🐢", "🐝", "🐨", "🐬"];
+const EMOJIS = ["🍎", "⭐", "🐟", "🎈", "🍪", "🚗", "🌸", "🦋", "⚽", "🍌"];
+const TABLES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+const DEFAULT_NAME = "Maxime";
+const STORAGE_KEY = "appli-ce1-users";
+
+// Orthomagique : séries d'exercices d'orthographe niveau CE1
+// Chaque série = thème + liste de questions (phrase à trou ou mot à choisir)
+const ORTHO_SETS = [
+  { id: "son-e", titre: "Le son [é] : é, er, ez", color: "#f59e0b", qs: [
+    { phrase: "Léa aime dans___ avec ses amis.", rep: "er", faux: ["ez", "é"] },
+    { phrase: "Hier, j'ai jou___ au ballon.", rep: "é", faux: ["er", "ez"] },
+    { phrase: "Vous chant___ très bien !", rep: "ez", faux: ["er", "é"] },
+    { phrase: "Papa va prépar___ le dîner.", rep: "er", faux: ["é", "ez"] },
+    { phrase: "J'ai marché dans le jardi___", rep: "n.", faux: ["s.", "t."] },
+  ]},
+  { id: "mots-invariables", titre: "Les mots invariables", color: "#10b981", qs: [
+    { mot: "souvent", faux: ["souvan", "souven"] },
+    { mot: "toujours", faux: ["toujour", "toujous"] },
+    { mot: "demain", faux: ["demains", "damain"] },
+    { mot: "beaucoup", faux: ["beaucou", "bocoup"] },
+    { mot: "aujourd'hui", faux: ["aujourd hui", "aujoud'hui"] },
+  ]},
+  { id: "homophones", titre: "a / à, et / est", color: "#8b5cf6", qs: [
+    { phrase: "Maxime ___ un livre.", rep: "a", faux: ["à"] },
+    { phrase: "Il va ___ l'école.", rep: "à", faux: ["a"] },
+    { phrase: "Léa est gentille ___ drôle.", rep: "et", faux: ["est"] },
+    { phrase: "C'___ vrai !", rep: "est", faux: ["et"] },
+    { phrase: "Nous ___ mangé une pomme.", rep: "avons", faux: ["a", "à"] },
+  ]},
+  { id: "sons-ou", titre: "Le son [o] : o, au, eau", color: "#0ea5e9", qs: [
+    { mot: "château", faux: ["chato", "châtaux"] },
+    { mot: "bateau", faux: ["bato", "batau"] },
+    { mot: "automne", faux: ["otomne", "autaune"] },
+    { mot: "manteau", faux: ["mantô", "mantau"] },
+    { mot: "hippopotame", faux: ["hipopotame", "hipotame"] },
+  ]},
+  { id: "syllabes", titre: "Les syllabes", color: "#ec4899", qs: [
+    { phrase: "Combien de syllabes dans « papillon » ?", rep: "3", faux: ["2", "4"] },
+    { phrase: "Combien de syllabes dans « école » ?", rep: "3", faux: ["2", "4"] },
+    { phrase: "Combien de syllabes dans « chat » ?", rep: "1", faux: ["2", "3"] },
+    { phrase: "Combien de syllabes dans « ordinateur » ?", rep: "4", faux: ["3", "5"] },
+    { phrase: "Combien de syllabes dans « télé » ?", rep: "2", faux: ["1", "3"] },
+  ]},
+];
+
+const rand = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+const shuffle = (arr) => {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = rand(0, i);
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+};
+const esc = (s) =>
+  String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+function buzz(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) {} }
+
+// ---------- PERSISTANCE ----------
+let MEM_USERS = {};
+function loadUsers() {
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || MEM_USERS; }
+  catch (e) { return MEM_USERS; }
+}
+function saveUsers(users) {
+  MEM_USERS = users;
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(users)); } catch (e) {}
+}
+
+// ---------- STATE ----------
+const STATE = {
+  screen: "login",        // login | home | mult | decouvrir | entrainer | quiz | ortho | ortho-quiz | result
+  users: loadUsers(),
+  current: null,          // prénom de l'utilisateur actif
+  pendingName: DEFAULT_NAME,
+  pendingAvatar: "🦖",
+  // multiplications
+  table: null, quiz: null,
+  dec: null,
+  // orthomagique
+  orthoSet: null, orthoQuiz: null,
+};
+
+function me() { return STATE.users[STATE.current] || null; }
+function addStars(n) {
+  const u = me();
+  if (!u) return;
+  u.stars = (u.stars || 0) + n;
+  saveUsers(STATE.users);
+}
+
+// ---------- LOGIN ----------
+function viewLogin() {
+  const names = Object.keys(STATE.users);
+  const existing = names.length
+    ? `<h2>Qui veut jouer ?</h2>
+       <div class="row">${names.map((n) =>
+          `<div class="user-chip" onclick="loginExisting('${esc(n)}')">
+             ${STATE.users[n].avatar} ${esc(cap(n))} <span class="stars">${STATE.users[n].stars || 0} ⭐</span>
+           </div>`).join("")}</div>
+       <p class="muted">— ou —</p>`
+    : "";
+  return `
+    <div class="card col">
+      <h1>🏆 Pro du CE1</h1>
+      <p class="muted">Multiplications et Orthomagique</p>
+      ${existing}
+      <div class="center">
+        <h2>Nouveau joueur</h2>
+        <input id="name-input" type="text" placeholder="Ton prénom" value="${esc(STATE.pendingName)}" maxlength="20" />
+        <div class="row" style="margin-top:12px">
+          ${AVATARS.map((a, i) =>
+            `<button class="avatar-btn ${a === STATE.pendingAvatar ? "selected" : ""}"
+                     onclick="pickAvatar('${a}')">${a}</button>`).join("")}
+        </div>
+        <div style="margin-top:14px">
+          <button class="big" onclick="createUser()">C'est parti ! 🚀</button>
+        </div>
+      </div>
+    </div>`;
+}
+function pickAvatar(a) { STATE.pendingAvatar = a; render(); document.getElementById("name-input").focus(); }
+function loginExisting(name) { STATE.current = name; STATE.screen = "home"; render(); }
+function createUser() {
+  const input = document.getElementById("name-input");
+  let name = (input.value || DEFAULT_NAME).trim() || DEFAULT_NAME;
+  name = name.toLowerCase();
+  if (!STATE.users[name]) STATE.users[name] = { avatar: STATE.pendingAvatar, stars: 0, mult: {}, ortho: {} };
+  else STATE.users[name].avatar = STATE.pendingAvatar;
+  saveUsers(STATE.users);
+  STATE.current = name;
+  STATE.pendingName = cap(name);
+  STATE.screen = "home";
+  render();
+}
+
+// ---------- ACCUEIL ----------
+function viewHome() {
+  const u = me();
+  return `
+    <div class="card col">
+      <div class="topbar">
+        <h1 style="margin:0">${u.avatar} Salut ${esc(cap(STATE.current))} !</h1>
+        <span class="stars">${u.stars || 0} ⭐</span>
+      </div>
+      <p class="muted">Que veux-tu faire aujourd'hui ?</p>
+      <div class="row">
+        <div class="app-tile tile-mult" onclick="go('mult')">
+          <span class="em">✖️</span>
+          <strong>Multiplications</strong>
+          <p>Découverte et entraînement, tables de 1 à 10</p>
+        </div>
+        <div class="app-tile tile-ortho" onclick="go('ortho')">
+          <span class="em">🪄</span>
+          <strong>Orthomagique</strong>
+          <p>Deviens un magicien des mots !</p>
+        </div>
+      </div>
+      <button class="ghost" onclick="logout()">🔄 Changer d'utilisateur</button>
+    </div>`;
+}
+function go(screen) { STATE.screen = screen; render(); }
+function logout() { STATE.screen = "login"; STATE.pendingName = DEFAULT_NAME; render(); }
+
+// ---------- MULTIPLICATIONS ----------
+function medalFor(u, t) {
+  const r = (u.mult || {})[t];
+  if (!r) return "";
+  if (r.score === 10) return "🥇";
+  if (r.score >= 8) return "🥈";
+  if (r.score >= 6) return "🥉";
+  return "";
+}
+function viewMult() {
+  const u = me();
+  return `
+    <div class="card col">
+      <h1>✖️ Multiplications</h1>
+      <div class="row">
+        <button class="big" onclick="startDec()">🔎 Mode Découverte</button>
+        <button class="big" onclick="go('entrainer')">🏋️ Mode Entraînement</button>
+      </div>
+      <h2 class="center" style="margin-top:18px">Choisis ta table</h2>
+      <div class="grid">
+        ${TABLES.map((t) =>
+          `<button class="table-btn" onclick="startQuiz(${t})">
+             ${t} <span class="medal">${medalFor(u, t)}</span>
+           </button>`).join("")}
+      </div>
+      <button class="ghost" onclick="go('home')">⬅️ Accueil</button>
+    </div>`;
+}
+
+// Mode Découverte : visualisation de groupes
+function startDec() {
+  const t = TABLES[rand(0, 9)], m = rand(2, 9), e = EMOJIS[rand(0, 9)];
+  STATE.dec = { t, m, e, shown: 1, answer: null };
+  STATE.screen = "decouvrir";
+  render();
+}
+function viewDecouvrir() {
+  const { t, m, e, shown, answer } = STATE.dec;
+  return `
+    <div class="card col">
+      <h1>🔎 Découverte</h1>
+      <p class="center" style="font-size:1.3rem">
+        Regarde : <strong>${t} × ${m}</strong>, c'est ${shown} groupe${shown > 1 ? "s" : ""} de ${t} ${e}
+      </p>
+      <div class="groups">
+        ${Array.from({ length: shown }, () =>
+          `<div class="group">${e.repeat(t)}</div>`).join("")}
+      </div>
+      ${answer === null
+        ? `<div class="row">
+             <button class="ghost" onclick="decMore()">➕ Un groupe de plus</button>
+             <button class="big" onclick="decReveal()">Que voit-on ? 🤔</button>
+           </div>`
+        : `<p class="center" style="font-size:1.4rem">
+             ${t} × ${m} = <strong>${t * m}</strong>
+           </p>
+           <div class="row">
+             <button class="ghost" onclick="startDec()">🔁 Autre multiplication</button>
+             <button class="ghost" onclick="go('mult')">⬅️ Retour</button>
+           </div>`}
+    </div>`;
+}
+function decMore() {
+  if (STATE.dec.shown < STATE.dec.m) STATE.dec.shown++;
+  else STATE.dec.shown = 1;
+  render();
+}
+function decReveal() {
+  STATE.dec.answer = true;
+  addStars(1);
+  buzz(30);
+  render();
+}
+
+// Mode Entraînement : quiz
+function startQuiz(t) {
+  const qs = shuffle(Array.from({ length: 10 }, (_, i) => {
+    const a = i + 1, b = t;
+    return { a, b, rep: a * b,
+             opts: shuffle([a * b, a * b + t, Math.max(1, a * b - t), a * b + rand(1, 3)]) };
+  }));
+  STATE.quiz = { t, qs, i: 0, score: 0, done: false, picked: null };
+  STATE.screen = "quiz";
+  render();
+}
+function viewQuiz() {
+  const { t, qs, i, score, done, picked } = STATE.quiz;
+  if (done) {
+    const u = me();
+    const prev = (u.mult || {})[t] || { score: -1 };
+    u.mult[t] = { score: Math.max(prev.score || 0, score) };
+    saveUsers(STATE.users);
+    return `
+      <div class="card col center">
+        <h1>${score === 10 ? "🥇" : score >= 8 ? "🥈" : score >= 6 ? "🥉" : "💪"}</h1>
+        <p style="font-size:1.3rem">Table de ${t} : <strong>${score}/10</strong></p>
+        ${score === 10 ? `<p class="feedback ok">Tu maîtrises cette table, ${esc(cap(STATE.current))} ! 🥇</p>` : ""}
+        ${score >= 8 && score < 10 ? `<p class="feedback ok">Super ${esc(cap(STATE.current))} ! Presque parfait ! 🌟</p>` : ""}
+        ${score < 6 ? `<p class="feedback ko">Continue à t'entraîner, tu vas y arriver ! 💪</p>` : ""}
+        <div class="row">
+          <button class="big" onclick="startQuiz(${t})">🔁 Rejouer</button>
+          <button class="ghost" onclick="go('mult')">⬅️ Autre table</button>
+          <button class="ghost" onclick="go('home')">🏠 Accueil</button>
+        </div>
+      </div>`;
+  }
+  const q = qs[i];
+  return `
+    <div class="card col">
+      <div class="topbar">
+        <span>Question ${i + 1}/10</span>
+        <span class="stars">⭐ ${score}</span>
+      </div>
+      <div class="progress"><div style="width:${(i / 10) * 100}%"></div></div>
+      <p class="center" style="font-size:2rem; font-weight:bold; margin:18px 0">
+        ${q.a} × ${t} = ?
+      </p>
+      <div class="answer-btns">
+        ${[...new Set(q.opts)].map((o) => {
+          let cls = "";
+          if (picked !== null) {
+            if (o === q.rep) cls = "correct";
+            else if (o === picked) cls = "wrong";
+          }
+          return `<button class="${cls}" ${picked !== null ? "disabled" : ""}
+                  onclick="answerQuiz(${o})">${o}</button>`;
+        }).join("")}
+      </div>
+      ${picked !== null
+        ? `<p class="feedback ${picked === q.rep ? "ok" : "ko"}">
+             ${picked === q.rep
+               ? `✅ Super ${esc(cap(STATE.current))} ! +1 ⭐`
+               : `❌ La bonne réponse était ${q.rep}`}
+           </p>
+           <div class="center"><button class="big" onclick="nextQuiz()">Suivant ➡️</button></div>`
+        : `<p class="feedback"></p>`}
+      <button class="ghost" onclick="go('mult')">⬅️ Quitter</button>
+    </div>`;
+}
+function answerQuiz(o) {
+  if (STATE.quiz.picked !== null) return;
+  STATE.quiz.picked = o;
+  if (o === STATE.quiz.qs[STATE.quiz.i].rep) { STATE.quiz.score++; addStars(1); buzz(30); }
+  else buzz([60, 40, 60]);
+  render();
+}
+function nextQuiz() {
+  STATE.quiz.picked = null;
+  STATE.quiz.i++;
+  if (STATE.quiz.i >= 10) STATE.quiz.done = true;
+  render();
+}
+
+// ---------- ORTHOMAGIQUE ----------
+function viewOrtho() {
+  const u = me();
+  return `
+    <div class="card col">
+      <h1>🪄 Orthomagique</h1>
+      <p class="muted">Choisis ton sort d'orthographe !</p>
+      <div class="grid">
+        ${ORTHO_SETS.map((s) =>
+          `<button class="table-btn" style="background:${s.color}22; color:${s.color}; border:2px solid ${s.color}"
+                   onclick="startOrtho('${s.id}')">
+             ${s.titre}
+             <span class="medal">${((u.ortho || {})[s.id] || {}).stars ? "⭐".repeat(Math.min(3, ((u.ortho||{})[s.id]).stars)) : ""}</span>
+           </button>`).join("")}
+      </div>
+      <button class="ghost" onclick="go('home')">⬅️ Accueil</button>
+    </div>`;
+}
+function startOrtho(id) {
+  const set = ORTHO_SETS.find((s) => s.id === id);
+  STATE.orthoSet = set;
+  STATE.orthoQuiz = { i: 0, score: 0, done: false, picked: null, qs: set.qs.map((q) => ({ ...q, opts: null })) };
+  STATE.screen = "ortho-quiz";
+  render();
+}
+function orthoQuestionHtml(q) {
+  if (q.mot) {
+    // "Quel est le mot bien écrit ?" parmi 3
+    if (!q.opts) q.opts = shuffle([q.mot, ...q.faux]);
+    return `<p class="center muted">Quel mot est bien écrit ?</p>
+            <p class="word-list">${q.opts.map((o, idx) =>
+              `<span class="word-card">${esc(o)}</span>`).join(" ")}</p>`;
+  }
+  if (q.rep && q.phrase && q.phrase.includes("___")) {
+    if (!q.opts) q.opts = shuffle([q.rep, ...q.faux]);
+    return `<p class="center" style="font-size:1.3rem; margin:14px 0">
+              ${esc(q.phrase).replace("___", "______")}
+            </p>`;
+  }
+  // Question directe (syllabes) ou homophones phrase+rep
+  if (!q.opts) q.opts = shuffle([q.rep, ...q.faux]);
+  return `<p class="center" style="font-size:1.25rem; margin:14px 0">${esc(q.phrase || "")}</p>`;
+}
+function viewOrthoQuiz() {
+  const quiz = STATE.orthoQuiz, set = STATE.orthoSet;
+  const n = quiz.qs.length;
+  if (quiz.done) {
+    const u = me();
+    const rec = (u.ortho || {})[set.id] || { stars: 0 };
+    const gained = quiz.score >= n - 1 ? 1 : quiz.score >= Math.ceil(n / 2) ? 1 : 0;
+    if (gained) {
+      rec.stars = Math.min(3, rec.stars + gained);
+      u.ortho[set.id] = rec;
+      addStars(gained);
+      saveUsers(STATE.users);
+    }
+    return `
+      <div class="card col center">
+        <h1>${quiz.score === n ? "🏆" : quiz.score >= n - 1 ? "🌟" : "💪"}</h1>
+        <p style="font-size:1.3rem">${set.titre} : <strong>${quiz.score}/${n}</strong></p>
+        ${quiz.score === n ? `<p class="feedback ok">Magique, ${esc(cap(STATE.current))} ! Tu es un vrai magicien des mots ! 🪄</p>` : ""}
+        ${quiz.score < n && quiz.score >= n - 2 ? `<p class="feedback ok">Presque parfait, ${esc(cap(STATE.current))} !</p>` : ""}
+        ${quiz.score < n - 2 ? `<p class="feedback ko">Reviens t'entraîner, le sort n'est pas encore maîtrisé !</p>` : ""}
+        <div class="row">
+          <button class="big" onclick="startOrtho('${set.id}')">🔁 Rejouer</button>
+          <button class="ghost" onclick="go('ortho')">⬅️ Autre série</button>
+          <button class="ghost" onclick="go('home')">🏠 Accueil</button>
+        </div>
+      </div>`;
+  }
+  const q = quiz.qs[quiz.i];
+  const questionBody = orthoQuestionHtml(q);
+  // Pour les questions "mot bien écrit", on répond en cliquant un mot
+  const answersHtml = q.mot
+    ? `<div class="answer-btns">${q.opts.map((o) => {
+        let cls = "";
+        if (quiz.picked !== null) {
+          if (o === q.mot) cls = "correct";
+          else if (o === quiz.picked) cls = "wrong";
+        }
+        return `<button class="${cls}" ${quiz.picked !== null ? "disabled" : ""}
+                onclick="answerOrtho('${esc(o).replace(/'/g, "\\'")}')">${esc(o)}</button>`;
+      }).join("")}</div>`
+    : `<div class="answer-btns">${q.opts.map((o) => {
+        let cls = "";
+        if (quiz.picked !== null) {
+          if (o === q.rep) cls = "correct";
+          else if (o === quiz.picked) cls = "wrong";
+        }
+        return `<button class="${cls}" ${quiz.picked !== null ? "disabled" : ""}
+                onclick="answerOrtho('${esc(o).replace(/'/g, "\\'")}')">${esc(o)}</button>`;
+      }).join("")}</div>`;
+  const good = q.mot || q.rep;
+  return `
+    <div class="card col">
+      <div class="topbar">
+        <span>${set.titre}</span>
+        <span>Question ${quiz.i + 1}/${n}</span>
+      </div>
+      <div class="progress"><div style="width:${(quiz.i / n) * 100}%"></div></div>
+      ${questionBody}
+      ${answersHtml}
+      ${quiz.picked !== null
+        ? `<p class="feedback ${quiz.picked === good ? "ok" : "ko"}">
+             ${quiz.picked === good
+               ? `✅ Bravo ${esc(cap(STATE.current))} !`
+               : `❌ La bonne réponse était « ${esc(good)} »`}
+           </p>
+           <div class="center"><button class="big" onclick="nextOrtho()">Suivant ➡️</button></div>`
+        : `<p class="feedback"></p>`}
+      <button class="ghost" onclick="go('ortho')">⬅️ Quitter</button>
+    </div>`;
+}
+function answerOrtho(o) {
+  const quiz = STATE.orthoQuiz;
+  if (quiz.picked !== null) return;
+  quiz.picked = o;
+  const q = quiz.qs[quiz.i];
+  const good = q.mot || q.rep;
+  if (o === good) { quiz.score++; buzz(30); } else buzz([60, 40, 60]);
+  render();
+}
+function nextOrtho() {
+  const quiz = STATE.orthoQuiz;
+  quiz.picked = null;
+  quiz.i++;
+  if (quiz.i >= quiz.qs.length) quiz.done = true;
+  render();
+}
+
+// ---------- RENDER ----------
+const VIEWS = {
+  login: viewLogin, home: viewHome, mult: viewMult,
+  decouvrir: viewDecouvrir, quiz: viewQuiz,
+  ortho: viewOrtho, "ortho-quiz": viewOrthoQuiz,
+  entrainer: viewMult, // l'écran "entrainer" montre les tables (le mode découverte est lancé par bouton)
+  result: viewMult,
+};
+function render() {
+  const app = document.getElementById("app");
+  if (STATE.screen !== "login" && !me()) STATE.screen = "login";
+  app.innerHTML = (VIEWS[STATE.screen] || viewLogin)();
+  window.scrollTo(0, 0);
+}
+render();
+</script>
+</body>
+</html>
