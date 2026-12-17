@@ -1185,9 +1185,18 @@
             const d = ctx.getImageData(0, 0, w, h);
             const px = d.data;
             for (let i = 0; i < px.length; i += 4) {
-                const gray = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
-                const boost = Math.max(0, Math.min(255, (gray - 128) * 1.35 + 128));
-                px[i] = px[i + 1] = px[i + 2] = boost;
+                const r = px[i], g = px[i + 1], b = px[i + 2];
+                const maxc = Math.max(r, g, b), minc = Math.min(r, g, b);
+                const sat = maxc - minc; // saturation : les coloriages (rouge, bleu, vert...) sont très saturés
+                if (sat > 60) {
+                    // Pixel colorié par l'enfant : on l'efface (blanc)
+                    px[i] = px[i + 1] = px[i + 2] = 255;
+                } else {
+                    // Encre noire/grise du texte imprimé : niveaux de gris + contraste
+                    const gray = 0.299 * r + 0.587 * g + 0.114 * b;
+                    const boost = Math.max(0, Math.min(255, (gray - 128) * 1.4 + 128));
+                    px[i] = px[i + 1] = px[i + 2] = boost;
+                }
             }
             ctx.putImageData(d, 0, 0);
             return canvas.toDataURL("image/png");
@@ -1210,7 +1219,7 @@ async function extractWordsAndQuizFromImage(base64Data, mimeType) {
             }
             const limited = words.slice(0, 12);
             if (!limited.length) {
-                throw new Error("La photo semble écrite à la main : la lecture automatique lit très bien le texte imprimé, mais difficilement l'écriture cursive. Utilise le bouton « Saisir les mots à la main », ou photographie une liste imprimée.");
+                throw new Error("Aucun mot repéré : essaie une photo plus nette, de face, à la lumière du jour. Si la liste reste illisible, utilise « Saisir les mots à la main ».");
             }
             return buildLocalQuizItems(limited);
         }
