@@ -659,8 +659,10 @@
                     localStorage.setItem("orthomagique-api-key", v); return v;
                 }
             throw new Error("Clé API manquante : impossible de lire la photo.");
+        const WORKER_ENDPOINT = "https://dictee-magique.chr8s.workers.dev";
+
         function geminiUrl(model) {
-            const worker = localStorage.getItem("orthomagique-worker-url");
+            const worker = localStorage.getItem("orthomagique-worker-url") || WORKER_ENDPOINT;
             if (worker) return worker + "?model=" + encodeURIComponent(model);
             return `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${ensureApiKey()}`;
         }
@@ -1240,6 +1242,54 @@ async function rotateDataUrl(dataUrl, degrees) {
         }
 
 async function extractWordsAndQuizFromImage(base64Data, mimeType) {
+            const payload = { contents: [{ role: "user", parts: [
+                    {
+                        text: "Extrais tous les mots d'orthographe français lisibles sur cette image de liste scolaire. Pour chaque mot, rédige un indice simple et clair adapté à un enfant (sans donner le mot exact) et propose exactement 3 variantes d'orthographe trompeuses (fautes d'orthographe fréquentes : accents, lettres muettes, doubles consonnes, sons proches) différentes du mot correct."
+                    },
+                    { inlineData: { mimeType, data: base64Data } }
+                ] }],
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "ARRAY",
+                        items: {
+                            type: "OBJECT",
+                            properties: {
+                                word: { type: "STRING" },
+                                hint: { type: "STRING" },
+                                distractors: {
+                                    type: "ARRAY",
+                                    items: { type: "STRING" }
+                                }
+                            },
+                            required: ["word", "hint", "distractors"]
+                        }
+                    }
+                }
+            };
+
+            try {
+                const url = geminiUrl(GEMINI_VISION_MODEL);
+                const data = await fetchWithRetry(url, payload);
+                const rawText = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts && data.candidates[0].content.parts[0] && data.candidates[0].content.parts[0].text) || "[]";
+                const parsed = JSON.parse(rawText);
+                const items = (Array.isArray(parsed) ? parsed : [])
+                    .map(entry => {
+                        const word = cleanWordInput(entry.word);
+                        if (!word) return null;
+                        const hint = String(entry.hint || "").trim() || buildFallbackHint(word);
+                        const distractors = normalizeDistractors(word, entry.distractors);
+                        return { word, hint, distractors };
+                    })
+                    .filter(Boolean);
+                if (items.length) return items;
+            } catch (err) {
+                // Worker indisponible : repli sur la lecture locale (OCR)
+            }
+            return extractWordsLocalOcr(base64Data, mimeType);
+        }
+
+        async function extractWordsLocalOcr(base64Data, mimeType) {
             if (typeof Tesseract === "undefined") {
                 throw new Error("Lecteur photo indisponible : une connexion internet est nécessaire au premier usage.");
             }
@@ -1267,6 +1317,48 @@ async function extractWordsAndQuizFromImage(base64Data, mimeType) {
         }
 
         async function generateQuizItemsForWords(words) {
+            try {
+                const url = geminiUrl(GEMINI_VISION_MODEL);
+                const payload = { contents: [{ role: "user", parts: [
+                    {
+                        text: `Voici une liste de mots d'orthographe en français : ${JSON.stringify(words || [])}. Pour chaque mot, rédige un indice court, clair et amusant adapté à un enfant (sans écrire le mot exact), et génère exactement 3 variantes d'orthographe trompeuses (fautes d'orthographe fréquentes : accents, lettres muettes, doubles consonnes ou sons proches) différentes du mot exact.`
+                    }
+                ] }],
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "ARRAY",
+                        items: {
+                            type: "OBJECT",
+                            properties: {
+                                word: { type: "STRING" },
+                                hint: { type: "STRING" },
+                                distractors: {
+                                    type: "ARRAY",
+                                    items: { type: "STRING" }
+                                }
+                            },
+                            required: ["word", "hint", "distractors"]
+                        }
+                    }
+                }
+            };
+                const data = await fetchWithRetry(url, payload);
+                const rawText = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts && data.candidates[0].content.parts[0] && data.candidates[0].content.parts[0].text) || "[]";
+                const parsed = JSON.parse(rawText);
+                const items = (Array.isArray(parsed) ? parsed : [])
+                    .map(entry => {
+                        const word = cleanWordInput(entry.word);
+                        if (!word) return null;
+                        const hint = String(entry.hint || "").trim() || buildFallbackHint(word);
+                        const distractors = normalizeDistractors(word, entry.distractors);
+                        return { word, hint, distractors };
+                    })
+                    .filter(Boolean);
+                if (items.length) return items;
+            } catch (err) {
+                // Repli local sans IA
+            }
             return buildLocalQuizItems(words || []);
         }
 
