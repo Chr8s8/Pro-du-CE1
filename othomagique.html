@@ -1,0 +1,2193 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OrthoMagique - Apprendre l'orthographe en s'amusant</title>
+    <!-- Tailwind CSS pour une mise en page fluide, moderne et responsive -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Polices ludiques et très lisibles : Fredoka & Nunito -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@600;700;800&display=swap" rel="stylesheet">
+    <!-- Icônes Lucide -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Confettis pour célébrer les réussites -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <!-- Tone.js pour les petits bruitages légers sans dépendance audio externe -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        display: ['Fredoka', 'sans-serif'],
+                        sans: ['Nunito', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#f0f9ff',
+                            100: '#e0f2fe',
+                            500: '#0ea5e9',
+                            600: '#0284c7',
+                        },
+                        sunny: {
+                            400: '#facc15',
+                            500: '#eab308',
+                        },
+                        mint: {
+                            400: '#34d399',
+                            500: '#10b981',
+                            600: '#059669',
+                        },
+                        coral: {
+                            400: '#fb7185',
+                            500: '#f43f5e',
+                        }
+                    },
+                    animation: {
+                        'bounce-slow': 'bounce 2.5s infinite',
+                        'wiggle': 'wiggle 0.5s ease-in-out',
+                        'pop': 'pop 0.28s cubic-bezier(0.175, 0.885, 0.32, 1.275)',
+                    },
+                    keyframes: {
+                        wiggle: {
+                            '0%, 100%': { transform: 'rotate(-3deg)' },
+                            '50%': { transform: 'rotate(3deg)' },
+                        },
+                        pop: {
+                            '0%': { transform: 'scale(0.94)', opacity: '0' },
+                            '100%': { transform: 'scale(1)', opacity: '1' },
+                        },
+                        soundwave: {
+                            '0%, 100%': { transform: 'scaleY(0.35)' },
+                            '50%': { transform: 'scaleY(1)' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Arrière-plan clair et joyeux à pois doux */
+        body {
+            background-color: #f0f9ff;
+            background-image: radial-gradient(#bae6fd 1.5px, transparent 1.5px);
+            background-size: 24px 24px;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* Effet bouton tactile 3D adapté au clic et au toucher */
+        .btn-3d {
+            transition: transform 0.1s ease, box-shadow 0.1s ease, background-color 0.15s ease;
+            box-shadow: 0 5px 0 rgba(15, 23, 42, 0.14);
+        }
+        .btn-3d:active:not(:disabled) {
+            transform: translateY(4px);
+            box-shadow: 0 1px 0 rgba(15, 23, 42, 0.14);
+        }
+
+        /* Ombre douce sur les cartes */
+        .card-shadow {
+            box-shadow: 0 12px 28px -6px rgba(14, 165, 233, 0.13), 0 6px 12px -6px rgba(15, 23, 42, 0.06);
+        }
+
+        /* Animation des ondes sonores pendant la dictée */
+        .wave-bar {
+            transform-origin: center;
+            animation: soundwave 0.7s ease-in-out infinite;
+            animation-play-state: paused;
+        }
+        .is-speaking .wave-bar {
+            animation-play-state: running;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col text-slate-800 font-sans selection:bg-sunny-400 selection:text-slate-900">
+
+    <!-- En-tête principal -->
+    <header class="bg-white/95 backdrop-blur-md border-b-2 border-sky-100 sticky top-0 z-30">
+        <div class="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+            <button type="button" id="brandHomeBtn" data-action="go-home" class="flex items-center gap-2.5 group focus:outline-none text-left">
+                <div class="bg-gradient-to-tr from-sky-500 to-indigo-500 text-white p-2.5 rounded-2xl shadow-md group-hover:rotate-6 transition-transform shrink-0">
+                    <i data-lucide="sparkles" class="w-6 h-6"></i>
+                </div>
+                <div>
+                    <span class="block font-display font-bold text-xl sm:text-2xl bg-gradient-to-r from-sky-600 to-indigo-600 bg-clip-text text-transparent leading-tight">
+                        OrthoMagique
+                    </span>
+                    <span class="block text-xs font-bold text-slate-400 hidden sm:block">Le champion de la dictée !</span>
+                </div>
+            </button>
+
+            <div class="flex items-center gap-2">
+                <!-- Bouton bruitages légers activés/coupés -->
+                <button type="button" id="toggleSoundBtn" data-action="toggle-sound"
+                    title="Activer ou couper les petits bruitages"
+                    class="p-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-600 transition-colors">
+                    <i id="soundIcon" data-lucide="volume-2" class="w-5 h-5"></i>
+                </button>
+
+                <!-- Bouton retour à l'accueil -->
+                <button type="button" id="homeBtn" data-action="go-home"
+                    class="hidden px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm flex items-center gap-1.5 transition-colors">
+                    <i data-lucide="home" class="w-4 h-4"></i>
+                    <span class="hidden sm:inline">Accueil</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Conteneur principal des étapes -->
+    <main class="flex-1 max-w-3xl w-full mx-auto px-4 py-6 sm:py-8 flex flex-col justify-center">
+
+        <!-- Bannière de notification / message d'erreur (sans alert()) -->
+        <div id="toastBanner" role="status" aria-live="polite"
+            class="hidden mb-6 p-4 rounded-2xl border-2 flex items-start gap-3 animate-pop shadow-sm bg-sky-50 border-sky-200 text-sky-900">
+            <i id="toastIcon" data-lucide="info" class="w-6 h-6 shrink-0 mt-0.5"></i>
+            <div id="toastMessage" class="flex-1 text-sm font-bold leading-snug"></div>
+            <button type="button" id="closeToastBtn" data-action="close-toast" aria-label="Fermer le message"
+                class="text-current opacity-60 hover:opacity-100 p-1 rounded-lg">
+                <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+        </div>
+
+        <!-- ======================================================= -->
+        <!-- ÉTAPE 1 : ACCUEIL, CAPTURE PHOTO, IMPORT & LISTE EXEMPLE -->
+        <!-- ======================================================= -->
+        <section id="stepUpload" class="space-y-6 animate-pop">
+            <div class="bg-white rounded-3xl p-6 sm:p-8 card-shadow border-2 border-sky-100 text-center">
+                <div class="inline-flex items-center justify-center w-16 h-16 rounded-3xl bg-sunny-400/20 text-amber-500 mb-4 animate-bounce-slow">
+                    <i data-lucide="camera" class="w-8 h-8"></i>
+                </div>
+                <h1 class="font-display font-bold text-2xl sm:text-3xl text-slate-800 mb-2">
+                    Prêt pour ta liste de mots ?
+                </h1>
+                <p class="text-slate-500 font-semibold max-w-md mx-auto mb-6 text-sm sm:text-base">
+                    Prends en photo la feuille de devoirs, choisis une image ou saisis tes mots pour commencer !
+                </p>
+
+                <!-- Boutons Photo / Galerie -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-xl mx-auto">
+                    <label class="cursor-pointer group">
+                        <input type="file" id="cameraInput" accept="image/*" capture="environment" class="hidden">
+                        <div class="btn-3d bg-gradient-to-b from-sky-400 to-sky-500 hover:from-sky-500 hover:to-sky-600 text-white rounded-2xl p-5 flex flex-col items-center justify-center gap-2 border-b-4 border-sky-700 h-full">
+                            <div class="bg-white/20 p-3 rounded-2xl group-hover:scale-110 transition-transform">
+                                <i data-lucide="camera" class="w-7 h-7"></i>
+                            </div>
+                            <span class="font-display font-bold text-lg">Prendre une photo</span>
+                            <span class="text-xs text-sky-100 font-semibold">Avec l'appareil photo</span>
+                        </div>
+                    </label>
+
+                    <label class="cursor-pointer group">
+                        <input type="file" id="galleryInput" accept="image/*" class="hidden">
+                        <div class="btn-3d bg-gradient-to-b from-indigo-400 to-indigo-500 hover:from-indigo-500 hover:to-indigo-600 text-white rounded-2xl p-5 flex flex-col items-center justify-center gap-2 border-b-4 border-indigo-700 h-full">
+                            <div class="bg-white/20 p-3 rounded-2xl group-hover:scale-110 transition-transform">
+                                <i data-lucide="image-plus" class="w-7 h-7"></i>
+                            </div>
+                            <span class="font-display font-bold text-lg">Choisir une image</span>
+                            <span class="text-xs text-indigo-100 font-semibold">Depuis l'appareil</span>
+                        </div>
+                    </label>
+                </div>
+
+                <!-- Séparateur -->
+                <div class="relative my-7 max-w-md mx-auto">
+                    <div class="absolute inset-0 flex items-center">
+                        <div class="w-full border-t-2 border-slate-100"></div>
+                    </div>
+                    <div class="relative flex justify-center">
+                        <span class="bg-white px-4 text-xs font-extrabold uppercase tracking-wider text-slate-400">Ou bien</span>
+                    </div>
+                </div>
+
+                <!-- Saisie manuelle & Liste d'exemple -->
+                <div class="flex flex-col sm:flex-row items-center justify-center gap-3">
+                    <button type="button" id="manualEntryBtn" data-action="open-manual"
+                        class="w-full sm:w-auto px-5 py-3.5 rounded-2xl bg-amber-50 hover:bg-amber-100 text-amber-800 border-2 border-amber-200 font-bold text-sm flex items-center justify-center gap-2 transition-colors">
+                        <i data-lucide="pencil-line" class="w-4 h-4 text-amber-600"></i>
+                        <span>Saisir les mots à la main</span>
+                    </button>
+
+                    <button type="button" id="demoListBtn" data-action="load-demo"
+                        class="w-full sm:w-auto px-5 py-3.5 rounded-2xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-2 border-emerald-200 font-bold text-sm flex items-center justify-center gap-2 transition-colors">
+                        <i data-lucide="wand-2" class="w-4 h-4 text-emerald-600"></i>
+                        <span>Liste d'exemple</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Carte de chargement pendant l'analyse IA -->
+            <div id="loadingCard" class="hidden bg-white rounded-3xl p-6 sm:p-8 card-shadow border-2 border-sky-200 text-center space-y-4 animate-pop">
+                <div class="relative w-36 h-36 mx-auto rounded-2xl overflow-hidden border-4 border-sky-100 shadow-inner bg-slate-50">
+                    <img id="previewImg" src="https://placehold.co/300x300/e0f2fe/0284c7?text=OrthoMagique"
+                        alt="Aperçu de la liste de mots"
+                        onerror="this.src='https://placehold.co/300x300/e0f2fe/0284c7?text=OrthoMagique'"
+                        class="w-full h-full object-cover">
+                    <div class="absolute inset-0 bg-sky-900/40 backdrop-blur-[2px] flex items-center justify-center">
+                        <div class="w-12 h-12 border-4 border-white border-t-sunny-400 rounded-full animate-spin"></div>
+                    </div>
+                </div>
+                <div>
+                    <h2 id="loadingTitle" class="font-display font-bold text-xl text-sky-700">Lecture magique en cours...</h2>
+                    <p id="loadingSubtitle" class="text-sm text-slate-500 font-semibold mt-1">
+                        Extraction des mots et préparation des indices et pièges d'orthographe...
+                    </p>
+                </div>
+            </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <!-- ÉTAPE 2 : ÉDITION, AJOUT ET SUPPRESSION MANUELLE DES MOTS -->
+        <!-- ======================================================= -->
+        <section id="stepReview" class="hidden space-y-6 animate-pop">
+            <div class="bg-white rounded-3xl p-6 sm:p-8 card-shadow border-2 border-sky-100">
+                <div class="flex items-center justify-between gap-4 mb-3">
+                    <div>
+                        <span class="inline-block px-3 py-1 rounded-full bg-sky-100 text-sky-700 text-xs font-extrabold uppercase tracking-wide mb-1">
+                            Préparation de la liste
+                        </span>
+                        <h2 class="font-display font-bold text-2xl text-slate-800">Vérifie et ajuste les mots</h2>
+                    </div>
+                    <span id="wordCountBadge" class="px-3.5 py-1.5 rounded-2xl bg-indigo-100 text-indigo-700 font-display font-bold text-sm shrink-0">
+                        0 mot
+                    </span>
+                </div>
+
+                <p class="text-slate-500 text-sm font-semibold mb-5">
+                    Clique sur un mot pour le modifier, supprime ceux voulus ou ajoute de nouveaux mots avant de lancer le QCM.
+                </p>
+
+                <!-- Formulaire d'ajout d'un mot -->
+                <form id="addWordForm" class="flex gap-2 mb-5">
+                    <input type="text" id="newWordInput" placeholder="Ajouter un mot (ex. : cartable)..."
+                        autocomplete="off"
+                        class="flex-1 px-4 py-3 rounded-2xl border-2 border-slate-200 focus:border-sky-500 focus:outline-none font-bold text-slate-700 placeholder:font-normal">
+                    <button type="submit" id="addWordBtn"
+                        class="btn-3d px-5 py-3 rounded-2xl bg-sky-500 hover:bg-sky-600 text-white font-bold flex items-center gap-1.5 border-b-4 border-sky-700 shrink-0">
+                        <i data-lucide="plus" class="w-5 h-5"></i>
+                        <span>Ajouter</span>
+                    </button>
+                </form>
+
+                <!-- Zone d'édition inline d'un mot sélectionné -->
+                <div id="editWordBox" class="hidden mb-5 p-4 rounded-2xl bg-amber-50 border-2 border-amber-200 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 animate-pop">
+                    <span class="text-xs font-extrabold uppercase text-amber-800 shrink-0">Modifier le mot :</span>
+                    <input type="text" id="editWordInput" autocomplete="off"
+                        class="flex-1 px-3.5 py-2 rounded-xl border-2 border-amber-300 bg-white focus:border-amber-500 focus:outline-none font-bold text-slate-800">
+                    <div class="flex gap-2">
+                        <button type="button" id="saveEditWordBtn" data-action="save-edit-word"
+                            class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-sm transition-colors">
+                            Valider
+                        </button>
+                        <button type="button" id="cancelEditWordBtn" data-action="cancel-edit-word"
+                            class="px-3.5 py-2 rounded-xl bg-white hover:bg-amber-100 text-slate-600 font-bold text-sm border border-amber-200 transition-colors">
+                            Annuler
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Liste des mots éditables -->
+                <div id="wordsListContainer" class="flex flex-wrap gap-2.5 min-h-[84px] p-4 rounded-2xl bg-slate-50 border-2 border-dashed border-slate-200 mb-6">
+                    <!-- Badges des mots injectés dynamiquement -->
+                </div>
+
+                <!-- Actions de lancement -->
+                <div class="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2">
+                    <button type="button" id="backToUploadBtn" data-action="go-home"
+                        class="w-full sm:w-auto px-5 py-3.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-sm transition-colors">
+                        Changer de liste / photo
+                    </button>
+
+                    <button type="button" id="startQuizBtn" data-action="start-quiz"
+                        class="w-full sm:w-auto btn-3d px-8 py-4 rounded-2xl bg-gradient-to-b from-mint-400 to-mint-500 hover:from-mint-500 hover:to-mint-600 text-white font-display font-bold text-lg flex items-center justify-center gap-2 border-b-4 border-emerald-700 disabled:opacity-50 disabled:pointer-events-none">
+                        <span>Commencer le QCM !</span>
+                        <i data-lucide="arrow-right" class="w-5 h-5"></i>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <!-- ÉTAPE 3 : QCM INTERACTIF AVEC RÉPÉTITION ESPACÉE         -->
+        <!-- ======================================================= -->
+        <section id="stepQuiz" class="hidden space-y-5 animate-pop">
+            <!-- Barre de progression & compteur de maîtrise -->
+            <div class="bg-white rounded-2xl p-4 card-shadow border-2 border-sky-100 space-y-2.5">
+                <div class="flex items-center gap-4">
+                    <div class="flex-1">
+                        <div class="flex justify-between text-xs font-extrabold text-slate-500 mb-1.5">
+                            <span id="questionProgressText">Question 1 / 8</span>
+                            <span id="streakText" class="text-amber-500 hidden">🔥 Série : 2</span>
+                        </div>
+                        <div class="w-full h-3.5 bg-slate-100 rounded-full overflow-hidden p-0.5">
+                            <div id="progressBar" class="h-full bg-gradient-to-r from-sky-400 to-indigo-500 rounded-full transition-all duration-500" style="width: 10%"></div>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-1.5 bg-amber-50 border-2 border-amber-200 px-3.5 py-1.5 rounded-xl shrink-0">
+                        <i data-lucide="star" class="w-5 h-5 text-amber-400 fill-amber-400"></i>
+                        <span id="scoreDisplay" class="font-display font-bold text-base sm:text-lg text-amber-700">0/8</span>
+                    </div>
+                </div>
+
+                <!-- Indicateur discret de préchargement vocal en temps masqué -->
+                <div class="flex items-center justify-between pt-1.5 border-t border-slate-100 text-[11px] font-bold text-slate-400">
+                    <span class="inline-flex items-center gap-1.5">
+                        <span id="ttsStatusDot" class="w-2 h-2 rounded-full bg-sky-400 animate-pulse"></span>
+                        <i data-lucide="headphones" class="w-3.5 h-3.5 text-sky-500"></i>
+                        <span id="ttsProgressLabel">Préparation de la voix de dictée : 0/0 mots prêts</span>
+                    </span>
+                    <span class="text-slate-400 hidden sm:inline">Répétition espacée active</span>
+                </div>
+            </div>
+
+            <!-- Carte principale d'indice et de choix -->
+            <div class="bg-white rounded-3xl p-6 sm:p-8 card-shadow border-2 border-sky-100 text-center">
+                <!-- Badge de répétition espacée -->
+                <div id="retryBadge" class="hidden mb-3">
+                    <span class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-amber-100 border border-amber-300 text-amber-800 text-xs font-extrabold uppercase tracking-wide animate-pop">
+                        <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                        <span>Mot à revoir • Deuxième chance !</span>
+                    </span>
+                </div>
+
+                <p class="text-xs font-extrabold uppercase tracking-wider text-sky-500 mb-4">
+                    Lis bien l'indice et choisis la bonne orthographe
+                </p>
+
+                <!-- Grande carte d'indice textuel (sans bouton vocal pendant le QCM) -->
+                <div id="hintBox" class="mb-7 p-5 sm:p-6 rounded-3xl bg-gradient-to-br from-amber-50 via-sky-50 to-indigo-50 border-2 border-amber-200/80 shadow-sm max-w-xl mx-auto">
+                    <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/25 text-amber-800 text-xs font-extrabold uppercase tracking-wide mb-2.5">
+                        <i data-lucide="lightbulb" class="w-4 h-4 text-amber-500"></i>
+                        <span>Indice</span>
+                    </div>
+                    <p id="hintText" class="font-display font-semibold text-xl sm:text-2xl text-slate-800 leading-snug">
+                        Indice en cours...
+                    </p>
+                </div>
+
+                <!-- Grille des 4 choix d'orthographe -->
+                <div id="optionsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 max-w-xl mx-auto">
+                    <!-- Options injectées dynamiquement -->
+                </div>
+
+                <!-- Zone de feedback après réponse -->
+                <div id="feedbackArea" class="hidden mt-6 pt-5 border-t-2 border-slate-100 animate-pop">
+                    <div id="feedbackMessage" class="p-4 rounded-2xl font-bold text-base mb-4"></div>
+                    <button type="button" id="nextQuestionBtn" data-action="next-question"
+                        class="btn-3d w-full sm:w-auto px-8 py-3.5 rounded-2xl bg-sky-500 hover:bg-sky-600 text-white font-display font-bold text-lg border-b-4 border-sky-700 inline-flex items-center justify-center gap-2">
+                        <span>Mot suivant</span>
+                        <i data-lucide="arrow-right" class="w-5 h-5"></i>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <!-- ÉTAPE 3B : BILAN DU QCM -> TRANSITION VERS LA DICTÉE     -->
+        <!-- ======================================================= -->
+        <section id="stepQuizSummary" class="hidden space-y-6 animate-pop">
+            <div class="bg-white rounded-3xl p-6 sm:p-8 card-shadow border-2 border-sky-100 text-center">
+                <div class="inline-flex items-center justify-center w-20 h-20 rounded-full bg-emerald-100 text-emerald-600 mb-4 shadow-inner">
+                    <i data-lucide="check-circle-2" class="w-11 h-11"></i>
+                </div>
+
+                <span class="inline-block px-3.5 py-1 rounded-full bg-sky-100 text-sky-700 text-xs font-extrabold uppercase tracking-wide mb-2">
+                    Bilan du QCM
+                </span>
+                <h2 id="quizSummaryTitle" class="font-display font-bold text-2xl sm:text-3xl text-slate-800 mb-2">
+                    Tous les mots sont maîtrisés !
+                </h2>
+                <p id="quizSummarySubtitle" class="text-slate-500 font-semibold max-w-md mx-auto mb-6">
+                    Voici ton bilan avant de passer à la dictée sur feuille de papier.
+                </p>
+
+                <!-- Statistiques détaillées : 1er coup vs rattrapés -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 max-w-lg mx-auto mb-6">
+                    <div class="bg-sky-50/90 border-2 border-sky-100 p-4 rounded-2xl">
+                        <span class="block text-xs font-extrabold uppercase text-sky-600">Réussis du 1er coup</span>
+                        <span id="firstTryCountText" class="font-display font-bold text-2xl sm:text-3xl text-slate-800 mt-1 block">0 / 0</span>
+                    </div>
+                    <div class="bg-amber-50/90 border-2 border-amber-200 p-4 rounded-2xl">
+                        <span class="block text-xs font-extrabold uppercase text-amber-700">Rattrapés en révision</span>
+                        <span id="recoveredCountText" class="font-display font-bold text-2xl sm:text-3xl text-amber-800 mt-1 block">0 mot</span>
+                    </div>
+                </div>
+
+                <!-- État de préparation audio de la dictée -->
+                <div class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-800 text-xs font-extrabold mb-6">
+                    <i data-lucide="volume-2" class="w-4 h-4 text-indigo-600"></i>
+                    <span id="quizSummaryAudioStatus">Voix de dictée prête</span>
+                </div>
+
+                <!-- Liste des mots ratés au moins une fois au QCM -->
+                <div id="summaryMistakesBox" class="hidden text-left max-w-lg mx-auto mb-7 bg-amber-50/70 border-2 border-amber-200 rounded-2xl p-4">
+                    <h3 class="font-display font-bold text-amber-900 text-sm mb-2 flex items-center gap-2">
+                        <i data-lucide="book-open" class="w-4 h-4 text-amber-600"></i>
+                        <span>Mots qui avaient demandé une deuxième chance :</span>
+                    </h3>
+                    <div id="summaryMistakesChips" class="flex flex-wrap gap-2">
+                        <!-- Chips des mots ratés -->
+                    </div>
+                </div>
+
+                <!-- Boutons : Passer à la dictée / Revoir les mots ratés / Refaire le QCM -->
+                <div class="flex flex-col sm:flex-row flex-wrap items-center justify-center gap-3">
+                    <button type="button" id="goToDictationBtn" data-action="start-dictation"
+                        class="w-full sm:w-auto btn-3d px-8 py-4 rounded-2xl bg-gradient-to-b from-indigo-500 to-indigo-600 hover:from-indigo-600 hover:to-indigo-700 text-white font-display font-bold text-lg border-b-4 border-indigo-800 flex items-center justify-center gap-2">
+                        <span>Passer à la dictée ✍️</span>
+                        <i data-lucide="arrow-right" class="w-5 h-5"></i>
+                    </button>
+
+                    <button type="button" id="reviewMistakesBtn" data-action="review-mistakes"
+                        class="hidden w-full sm:w-auto px-5 py-3.5 rounded-2xl bg-amber-100 hover:bg-amber-200 text-amber-900 border-2 border-amber-300 font-bold text-sm flex items-center justify-center gap-2 transition-colors">
+                        <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+                        <span>Revoir les mots ratés</span>
+                    </button>
+
+                    <button type="button" id="restartQuizFromSummaryBtn" data-action="restart-quiz"
+                        class="w-full sm:w-auto px-5 py-3.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm transition-colors">
+                        Refaire le QCM
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <!-- ÉTAPE 4 : DICTÉE VOCALE SUR FEUILLE DE PAPIER            -->
+        <!-- ======================================================= -->
+        <section id="stepDictation" class="hidden space-y-5 animate-pop">
+            <!-- Barre de progression de la dictée -->
+            <div class="bg-white rounded-2xl p-4 card-shadow border-2 border-indigo-100 flex items-center gap-4">
+                <div class="flex-1">
+                    <div class="flex justify-between text-xs font-extrabold text-slate-500 mb-1.5">
+                        <span id="dictationProgressText">Mot 1 sur 8</span>
+                        <span class="text-indigo-600">Dictée sur feuille 📄</span>
+                    </div>
+                    <div class="w-full h-3.5 bg-slate-100 rounded-full overflow-hidden p-0.5">
+                        <div id="dictationProgressBar" class="h-full bg-gradient-to-r from-indigo-500 to-purple-500 rounded-full transition-all duration-500" style="width: 12%"></div>
+                    </div>
+                </div>
+                <div class="flex items-center gap-1.5 bg-indigo-50 border-2 border-indigo-200 px-3.5 py-1.5 rounded-xl shrink-0">
+                    <i data-lucide="pen-tool" class="w-5 h-5 text-indigo-600"></i>
+                    <span id="dictationCounterBadge" class="font-display font-bold text-lg text-indigo-700">1/8</span>
+                </div>
+            </div>
+
+            <!-- Carte de dictée (sans champ de saisie : écriture sur feuille de papier) -->
+            <div id="dictationCard" class="bg-white rounded-3xl p-6 sm:p-8 card-shadow border-2 border-indigo-100 text-center">
+                <span class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-indigo-100 text-indigo-700 text-xs font-extrabold uppercase tracking-wide mb-4">
+                    <i data-lucide="file-edit" class="w-3.5 h-3.5"></i>
+                    <span>Écris sur ta feuille de papier</span>
+                </span>
+
+                <!-- Numéro du mot & animation d'ondes sonores -->
+                <div class="max-w-md mx-auto mb-6 p-6 rounded-3xl bg-gradient-to-br from-indigo-50 via-sky-50 to-purple-50 border-2 border-indigo-200/80 shadow-inner">
+                    <div class="flex items-center justify-center gap-3.5 mb-3">
+                        <div class="w-14 h-14 rounded-2xl bg-indigo-600 text-white font-display font-bold text-2xl flex items-center justify-center shadow-md shrink-0">
+                            <span id="dictationWordNumber">1</span>
+                        </div>
+                        <div class="text-left">
+                            <p id="dictationWordHeading" class="font-display font-bold text-2xl text-slate-800 leading-tight">
+                                Mot 1 sur 8
+                            </p>
+                            <p class="text-xs font-bold text-slate-500">Écoute bien et écris sur ta feuille</p>
+                        </div>
+                    </div>
+
+                    <!-- Barres d'ondes sonores animées pendant la lecture -->
+                    <div id="soundWaveContainer" class="flex items-center justify-center gap-1.5 h-9 mt-3 px-4 py-1.5 rounded-2xl bg-white/85 border border-indigo-100">
+                        <span class="wave-bar w-1.5 h-6 bg-indigo-400 rounded-full" style="animation-delay: 0.0s"></span>
+                        <span class="wave-bar w-1.5 h-7 bg-sky-500 rounded-full" style="animation-delay: 0.15s"></span>
+                        <span class="wave-bar w-1.5 h-5 bg-indigo-500 rounded-full" style="animation-delay: 0.3s"></span>
+                        <span class="wave-bar w-1.5 h-7 bg-purple-500 rounded-full" style="animation-delay: 0.1s"></span>
+                        <span class="wave-bar w-1.5 h-6 bg-sky-400 rounded-full" style="animation-delay: 0.25s"></span>
+                        <span id="soundWaveLabel" class="ml-2 text-xs font-extrabold text-indigo-600">Prêt à écouter</span>
+                    </div>
+                </div>
+
+                <!-- Boutons d'écoute : Répéter & Lentement -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-lg mx-auto mb-5">
+                    <button type="button" id="dictationPlayBtn" data-action="dictation-repeat"
+                        class="btn-3d px-6 py-4 rounded-2xl bg-gradient-to-b from-sky-400 to-sky-500 hover:from-sky-500 hover:to-sky-600 text-white font-display font-bold text-lg border-b-4 border-sky-700 flex items-center justify-center gap-2.5">
+                        <i data-lucide="volume-2" class="w-6 h-6"></i>
+                        <span>Répéter</span>
+                    </button>
+
+                    <button type="button" id="dictationSlowBtn" data-action="dictation-slow"
+                        class="btn-3d px-6 py-4 rounded-2xl bg-amber-50 hover:bg-amber-100 text-amber-800 border-2 border-amber-300 border-b-4 font-display font-bold text-lg flex items-center justify-center gap-2">
+                        <i data-lucide="snail" class="w-5 h-5 text-amber-600"></i>
+                        <span>Lentement</span>
+                    </button>
+                </div>
+
+                <!-- Note de secours si besoin -->
+                <p id="dictationAudioNote" class="hidden text-xs font-bold text-slate-400 mb-3"></p>
+
+                <!-- Bouton Afficher l'indice -->
+                <div class="mb-7">
+                    <button type="button" id="toggleDictationHintBtn" data-action="toggle-dictation-hint"
+                        class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-slate-100 hover:bg-amber-50 text-slate-600 hover:text-amber-700 text-xs font-extrabold transition-colors">
+                        <i data-lucide="lightbulb" class="w-4 h-4 text-amber-500"></i>
+                        <span id="toggleDictationHintLabel">Afficher l'indice</span>
+                    </button>
+                    <div id="dictationHintBox" class="hidden mt-3 p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 font-semibold text-sm max-w-md mx-auto animate-pop">
+                    </div>
+                </div>
+
+                <!-- Navigation : Mot suivant / Terminer la dictée & Recommencer la dictée -->
+                <div class="pt-5 border-t-2 border-slate-100 flex flex-col sm:flex-row items-center justify-center gap-3 max-w-lg mx-auto">
+                    <button type="button" id="nextDictationBtn" data-action="dictation-next"
+                        class="w-full sm:flex-1 btn-3d px-7 py-4 rounded-2xl bg-gradient-to-b from-mint-400 to-mint-500 hover:from-mint-500 hover:to-mint-600 text-white font-display font-bold text-xl border-b-4 border-emerald-700 flex items-center justify-center gap-2">
+                        <span>Mot suivant</span>
+                        <i data-lucide="arrow-right" class="w-6 h-6"></i>
+                    </button>
+
+                    <button type="button" id="restartDictationBtn" data-action="restart-dictation"
+                        class="w-full sm:w-auto px-5 py-4 rounded-2xl bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-700 border-2 border-slate-200 hover:border-rose-200 font-display font-bold text-base flex items-center justify-center gap-2 transition-colors">
+                        <i data-lucide="rotate-ccw" class="w-5 h-5"></i>
+                        <span>Recommencer la dictée</span>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <!-- ÉTAPE 5 : FEUILLE DE CORRECTION POUR LES PARENTS          -->
+        <!-- ======================================================= -->
+        <section id="stepResults" class="hidden space-y-6 animate-pop">
+            <div class="bg-white rounded-3xl p-6 sm:p-8 card-shadow border-2 border-sky-100 text-center">
+                <div class="inline-flex items-center justify-center w-20 h-20 rounded-full bg-amber-100 text-amber-500 mb-4 shadow-inner">
+                    <i data-lucide="trophy" class="w-11 h-11"></i>
+                </div>
+
+                <h2 class="font-display font-bold text-2xl sm:text-3xl text-slate-800 mb-2">
+                    Bravo, la dictée est terminée ! 🎉
+                </h2>
+                <p class="text-slate-500 font-semibold max-w-md mx-auto mb-6">
+                    Voici la feuille de correction numérotée dans l'ordre exact où les mots ont été dictés.
+                </p>
+
+                <!-- Résumé rapide -->
+                <div class="inline-flex flex-wrap items-center justify-center gap-4 bg-gradient-to-r from-sky-50 via-indigo-50 to-purple-50 border-2 border-sky-200 px-6 py-4 rounded-3xl mb-7">
+                    <div class="text-center px-3">
+                        <span class="block text-xs font-extrabold uppercase text-slate-400">Mots dictés</span>
+                        <span id="finalDictationCountText" class="font-display font-bold text-2xl sm:text-3xl text-indigo-600">0 mot</span>
+                    </div>
+                    <div class="h-10 w-0.5 bg-sky-200 hidden sm:block"></div>
+                    <div class="text-center px-3">
+                        <span class="block text-xs font-extrabold uppercase text-slate-400">1er coup au QCM</span>
+                        <span id="finalQcmFirstTryText" class="font-display font-bold text-2xl sm:text-3xl text-sky-600">0 / 0</span>
+                    </div>
+                    <div class="h-10 w-0.5 bg-sky-200 hidden sm:block"></div>
+                    <div class="text-center px-3">
+                        <span class="block text-xs font-extrabold uppercase text-slate-400">Étoiles</span>
+                        <div id="starsContainer" class="flex items-center justify-center gap-1 mt-1">
+                            <!-- Étoiles injectées ici -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Feuille de correction numérotée pour les parents -->
+                <div class="text-left max-w-xl mx-auto mb-7 bg-indigo-50/60 border-2 border-indigo-200 rounded-3xl p-5 sm:p-6">
+                    <div class="flex items-center justify-between gap-2 mb-3">
+                        <h3 class="font-display font-bold text-indigo-950 text-lg sm:text-xl flex items-center gap-2">
+                            <i data-lucide="clipboard-check" class="w-6 h-6 text-indigo-600 shrink-0"></i>
+                            <span>Feuille de correction pour les parents</span>
+                        </h3>
+                        <span class="px-2.5 py-1 rounded-full bg-white text-indigo-700 text-xs font-extrabold border border-indigo-200 shrink-0">
+                            Ordre dicté
+                        </span>
+                    </div>
+                    <p class="text-xs font-bold text-slate-500 mb-4">
+                        Les mots marqués « Effort au QCM » avaient demandé un rattrapage pendant l'entraînement.
+                    </p>
+                    <ol id="parentCorrectionList" class="space-y-2.5">
+                        <!-- Liste numérotée injectée ici -->
+                    </ol>
+                </div>
+
+                <!-- Actions finales -->
+                <div class="flex flex-col sm:flex-row flex-wrap items-center justify-center gap-3">
+                    <button type="button" id="replayDictationEndBtn" data-action="restart-dictation"
+                        class="w-full sm:w-auto btn-3d px-6 py-3.5 rounded-2xl bg-indigo-500 hover:bg-indigo-600 text-white font-display font-bold border-b-4 border-indigo-700 flex items-center justify-center gap-2">
+                        <i data-lucide="rotate-ccw" class="w-5 h-5"></i>
+                        <span>Recommencer la dictée</span>
+                    </button>
+
+                    <button type="button" id="newListBtn" data-action="go-home"
+                        class="w-full sm:w-auto btn-3d px-6 py-3.5 rounded-2xl bg-mint-500 hover:bg-mint-600 text-white font-display font-bold border-b-4 border-emerald-700 flex items-center justify-center gap-2">
+                        <i data-lucide="plus-circle" class="w-5 h-5"></i>
+                        <span>Nouvelle liste</span>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Pied de page -->
+    <footer class="text-center py-4 px-4 text-xs font-bold text-slate-400">
+        OrthoMagique • Réviser l'orthographe en douceur et sur papier ✨
+    </footer>
+
+    <script>
+        // =========================================================================
+        // CONFIGURATION & CONSTANTES
+        // =========================================================================
+        const apiKey = ""; // Injectée automatiquement par l'environnement d'exécution
+        const GEMINI_VISION_MODEL = "gemini-2.5-flash";
+        const GEMINI_TTS_MODEL = "gemini-2.5-flash-preview-tts";
+
+        const DEMO_WORDS = [
+            "forêt",
+            "parapluie",
+            "fenêtre",
+            "cartable",
+            "écureuil",
+            "château",
+            "bicyclette",
+            "bonhomme"
+        ];
+
+        const PRAISE_MESSAGES = [
+            "Bravo ! C'est exactement la bonne orthographe ! 🎉",
+            "Super ! Tu as trouvé le bon mot ! ⭐",
+            "Génial ! Continue comme ça ! 🚀",
+            "Bien joué ! Ton œil est affûté ! ✨"
+        ];
+
+        // Cache audio en mémoire pour éviter de régénérer les mots déjà prêts
+        const audioCache = {};
+        const audioInFlight = {};
+        let currentAudioElement = null;
+        let audioPlaybackToken = 0;
+
+        // Gestion centralisée des timers actifs pour les annuler lors des changements d'écran
+        const activeTimeouts = new Set();
+
+        // Verrou anti-double-clic court
+        let lastActionTimestamp = 0;
+        let editingWordIndex = null;
+
+        // État global de l'application
+        const appState = {
+            wordsList: [],             // Mots validés par l'utilisateur
+            preparedItems: [],         // [{ word, hint, distractors }]
+            preGeneratedMap: {},       // Dictionnaire mot -> { word, hint, distractors }
+            quizItems: [],             // File courante du QCM (avec réinsertion des erreurs)
+            initialTotal: 0,           // Nombre de mots distincts de la session QCM
+            masteredCount: 0,          // Nombre de mots distincts validés
+            firstTryWords: new Set(),  // Mots réussis dès le 1er passage au QCM
+            mistakeWords: new Set(),   // Mots ayant eu au moins une erreur au QCM
+            currentIndex: 0,
+            streak: 0,
+            answeredCurrent: false,
+            soundEnabled: true,
+
+            // État de la dictée sur feuille de papier
+            dictationItems: [],        // Ordre exact dicté [{ word, hint }]
+            dictationIndex: 0,
+
+            // État du préchargement TTS en arrière-plan
+            ttsTotal: 0,
+            ttsReadyCount: 0
+        };
+
+        // =========================================================================
+        // GESTION DES TIMERS & SÉCURITÉ DES BOUTONS
+        // =========================================================================
+        function scheduleTimeout(fn, delayMs) {
+            const id = window.setTimeout(() => {
+                activeTimeouts.delete(id);
+                try {
+                    fn();
+                } catch (err) {
+                    console.error("Erreur dans un timer planifié :", err);
+                }
+            }, delayMs);
+            activeTimeouts.add(id);
+            return id;
+        }
+
+        function clearAllScheduledTimeouts() {
+            activeTimeouts.forEach(id => window.clearTimeout(id));
+            activeTimeouts.clear();
+        }
+
+        function isDebouncedAction() {
+            const now = Date.now();
+            if (now - lastActionTimestamp < 160) {
+                return true;
+            }
+            lastActionTimestamp = now;
+            return false;
+        }
+
+        // =========================================================================
+        // NOTIFICATIONS DISCRÈTES (REMPLACE alert())
+        // =========================================================================
+        function showToast(message, type = "info") {
+            const banner = document.getElementById("toastBanner");
+            const msgEl = document.getElementById("toastMessage");
+            const iconEl = document.getElementById("toastIcon");
+            if (!banner || !msgEl) return;
+
+            banner.classList.remove(
+                "hidden",
+                "bg-sky-50", "border-sky-200", "text-sky-900",
+                "bg-emerald-50", "border-emerald-200", "text-emerald-900",
+                "bg-rose-50", "border-rose-200", "text-rose-900",
+                "bg-amber-50", "border-amber-200", "text-amber-900"
+            );
+
+            let paletteClass = "bg-sky-50 border-sky-200 text-sky-900";
+            let iconName = "info";
+
+            if (type === "success") {
+                paletteClass = "bg-emerald-50 border-emerald-200 text-emerald-900";
+                iconName = "check-circle";
+            } else if (type === "error") {
+                paletteClass = "bg-rose-50 border-rose-200 text-rose-900";
+                iconName = "alert-triangle";
+            } else if (type === "warning") {
+                paletteClass = "bg-amber-50 border-amber-200 text-amber-900";
+                iconName = "alert-circle";
+            }
+
+            banner.className = `mb-6 p-4 rounded-2xl border-2 flex items-start gap-3 animate-pop shadow-sm ${paletteClass}`;
+            msgEl.textContent = message;
+            if (iconEl) {
+                iconEl.setAttribute("data-lucide", iconName);
+            }
+            lucide.createIcons();
+        }
+
+        function hideToast() {
+            const banner = document.getElementById("toastBanner");
+            if (banner) {
+                banner.classList.add("hidden");
+            }
+        }
+
+        // =========================================================================
+        // PETITS BRUITAGES LÉGERS (TONE.JS - QCM UNIQUEMENT)
+        // =========================================================================
+        function toggleSound() {
+            appState.soundEnabled = !appState.soundEnabled;
+            const icon = document.getElementById("soundIcon");
+            const btn = document.getElementById("toggleSoundBtn");
+            if (icon) {
+                icon.setAttribute("data-lucide", appState.soundEnabled ? "volume-2" : "volume-x");
+            }
+            if (btn) {
+                if (appState.soundEnabled) {
+                    btn.classList.remove("bg-slate-100", "text-slate-400");
+                    btn.classList.add("bg-sky-50", "text-sky-600");
+                } else {
+                    btn.classList.remove("bg-sky-50", "text-sky-600");
+                    btn.classList.add("bg-slate-100", "text-slate-400");
+                }
+            }
+            lucide.createIcons();
+        }
+
+        async function playQuizSoundEffect(kind) {
+            if (!appState.soundEnabled || typeof Tone === "undefined") return;
+            try {
+                if (Tone.context.state !== "running") {
+                    await Tone.start();
+                }
+                const synth = new Tone.Synth({
+                    oscillator: { type: "triangle" },
+                    envelope: { attack: 0.01, decay: 0.12, sustain: 0.02, release: 0.15 }
+                }).toDestination();
+                synth.volume.value = -10;
+
+                const now = Tone.now();
+                if (kind === "correct") {
+                    synth.triggerAttackRelease("C5", "0.12s", now);
+                    synth.triggerAttackRelease("G5", "0.16s", now + 0.11);
+                } else if (kind === "wrong") {
+                    synth.triggerAttackRelease("E3", "0.14s", now);
+                    synth.triggerAttackRelease("D3", "0.18s", now + 0.13);
+                } else if (kind === "fanfare") {
+                    synth.triggerAttackRelease("C5", "0.12s", now);
+                    synth.triggerAttackRelease("E5", "0.12s", now + 0.12);
+                    synth.triggerAttackRelease("G5", "0.24s", now + 0.24);
+                }
+
+                scheduleTimeout(() => {
+                    try { synth.dispose(); } catch (e) {}
+                }, 900);
+            } catch (err) {
+                // Ignorer si l'audio WebAudio n'est pas encore débloqué par le navigateur
+            }
+        }
+
+        // =========================================================================
+        // NAVIGATION ENTRE ÉTAPES & NETTOYAGE PROPRE
+        // =========================================================================
+        function switchStep(stepId) {
+            clearAllScheduledTimeouts();
+            stopCurrentAudio();
+
+            ["stepUpload", "stepReview", "stepQuiz", "stepQuizSummary", "stepDictation", "stepResults"].forEach(id => {
+                const section = document.getElementById(id);
+                if (section) section.classList.add("hidden");
+            });
+
+            const target = document.getElementById(stepId);
+            if (target) target.classList.remove("hidden");
+
+            const homeBtn = document.getElementById("homeBtn");
+            if (homeBtn) {
+                if (stepId === "stepUpload") homeBtn.classList.add("hidden");
+                else homeBtn.classList.remove("hidden");
+            }
+
+            window.scrollTo({ top: 0, behavior: "smooth" });
+            lucide.createIcons();
+        }
+
+        function goHome() {
+            clearAllScheduledTimeouts();
+            stopCurrentAudio();
+            editingWordIndex = null;
+            const editBox = document.getElementById("editWordBox");
+            if (editBox) editBox.classList.add("hidden");
+
+            const cameraInput = document.getElementById("cameraInput");
+            const galleryInput = document.getElementById("galleryInput");
+            const loadingCard = document.getElementById("loadingCard");
+            if (cameraInput) cameraInput.value = "";
+            if (galleryInput) galleryInput.value = "";
+            if (loadingCard) loadingCard.classList.add("hidden");
+
+            hideToast();
+            switchStep("stepUpload");
+        }
+
+        // =========================================================================
+        // ÉTAPE 1 & 2 : PHOTO / IMPORT / LISTE EXEMPLE / ÉDITION MANUELLE
+        // =========================================================================
+        function openManualEntry() {
+            hideToast();
+            if (appState.wordsList.length === 0) {
+                appState.wordsList = [];
+            }
+            renderEditableWordsList();
+            switchStep("stepReview");
+            scheduleTimeout(() => {
+                const input = document.getElementById("newWordInput");
+                if (input) input.focus();
+            }, 120);
+        }
+
+        function loadDemoList() {
+            hideToast();
+            appState.wordsList = [...DEMO_WORDS];
+            editingWordIndex = null;
+            const editBox = document.getElementById("editWordBox");
+            if (editBox) editBox.classList.add("hidden");
+            renderEditableWordsList();
+            switchStep("stepReview");
+            showToast("Liste d'exemple chargée ! Tu peux modifier les mots ou lancer le QCM.", "success");
+        }
+
+        async function handleImageUpload(event) {
+            const file = event.target.files && event.target.files[0];
+            if (!file) return;
+
+            hideToast();
+
+            if (!file.type || !file.type.startsWith("image/")) {
+                showToast("Merci de choisir une image valide (JPG, PNG, WEBP...).", "error");
+                return;
+            }
+
+            const loadingCard = document.getElementById("loadingCard");
+            const previewImg = document.getElementById("previewImg");
+            const loadingTitle = document.getElementById("loadingTitle");
+            const loadingSubtitle = document.getElementById("loadingSubtitle");
+
+            try {
+                const { base64Data, mimeType, dataUrl } = await readFileAsBase64(file);
+                if (previewImg) previewImg.src = dataUrl;
+                if (loadingTitle) loadingTitle.textContent = "Lecture de la photo en cours...";
+                if (loadingSubtitle) loadingSubtitle.textContent = "L'IA repère les mots d'orthographe et prépare les indices.";
+                if (loadingCard) loadingCard.classList.remove("hidden");
+
+                const extractedItems = await extractWordsAndQuizFromImage(base64Data, mimeType);
+                if (!extractedItems || extractedItems.length === 0) {
+                    throw new Error("Aucun mot lisible n'a été trouvé sur cette photo.");
+                }
+
+                appState.wordsList = extractedItems.map(item => item.word);
+                extractedItems.forEach(item => {
+                    appState.preGeneratedMap[item.word] = item;
+                });
+
+                if (loadingCard) loadingCard.classList.add("hidden");
+                editingWordIndex = null;
+                document.getElementById("editWordBox").classList.add("hidden");
+                renderEditableWordsList();
+                switchStep("stepReview");
+                showToast(`${appState.wordsList.length} mot(s) reconnu(s) ! Vérifie la liste avant de jouer.`, "success");
+            } catch (err) {
+                console.error("Erreur lors de l'analyse photo :", err);
+                if (loadingCard) loadingCard.classList.add("hidden");
+                showToast(
+                    "Impossible d'extraire les mots automatiquement. Tu peux saisir la liste à la main ou essayer la liste d'exemple.",
+                    "warning"
+                );
+            } finally {
+                event.target.value = "";
+            }
+        }
+
+        function readFileAsBase64(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => {
+                    const dataUrl = String(reader.result || "");
+                    const parts = dataUrl.split(",");
+                    if (parts.length !== 2) {
+                        reject(new Error("Format d'image invalide"));
+                        return;
+                    }
+                    const mimeMatch = parts[0].match(/data:(.*?);base64/);
+                    const mimeType = mimeMatch ? mimeMatch[1] : (file.type || "image/jpeg");
+                    resolve({
+                        base64Data: parts[1],
+                        mimeType,
+                        dataUrl
+                    });
+                };
+                reader.onerror = () => reject(new Error("Erreur de lecture du fichier"));
+                reader.readAsDataURL(file);
+            });
+        }
+
+        function cleanWordInput(raw) {
+            return String(raw || "")
+                .replace(/^[\s\d\.\-\•\)\(]+/, "")
+                .replace(/[\s\.,;:!?]+$/, "")
+                .trim();
+        }
+
+        function addWordFromForm(event) {
+            event.preventDefault();
+            const input = document.getElementById("newWordInput");
+            if (!input) return;
+
+            const rawVal = input.value;
+            // Permet d'ajouter plusieurs mots séparés par des virgules ou retours à la ligne
+            const candidates = rawVal.split(/[\n,;]+/).map(cleanWordInput).filter(Boolean);
+
+            if (candidates.length === 0) {
+                showToast("Écris au moins un mot avant d'appuyer sur Ajouter.", "warning");
+                input.focus();
+                return;
+            }
+
+            let addedCount = 0;
+            candidates.forEach(w => {
+                const exists = appState.wordsList.some(existing => existing.toLowerCase() === w.toLowerCase());
+                if (!exists) {
+                    appState.wordsList.push(w);
+                    addedCount++;
+                }
+            });
+
+            input.value = "";
+            editingWordIndex = null;
+            document.getElementById("editWordBox").classList.add("hidden");
+            renderEditableWordsList();
+
+            if (addedCount > 0) {
+                hideToast();
+            } else {
+                showToast("Ce mot est déjà dans la liste.", "info");
+            }
+            input.focus();
+        }
+
+        function startEditingWord(index) {
+            if (index < 0 || index >= appState.wordsList.length) return;
+            editingWordIndex = index;
+            const editBox = document.getElementById("editWordBox");
+            const editInput = document.getElementById("editWordInput");
+            if (editBox && editInput) {
+                editInput.value = appState.wordsList[index];
+                editBox.classList.remove("hidden");
+                editInput.focus();
+                editInput.select();
+            }
+        }
+
+        function saveEditedWord() {
+            if (editingWordIndex === null) return;
+            const editInput = document.getElementById("editWordInput");
+            if (!editInput) return;
+
+            const cleaned = cleanWordInput(editInput.value);
+            if (!cleaned) {
+                showToast("Le mot ne peut pas être vide.", "warning");
+                editInput.focus();
+                return;
+            }
+
+            const oldWord = appState.wordsList[editingWordIndex];
+            appState.wordsList[editingWordIndex] = cleaned;
+
+            // Si le mot a changé, invalider l'ancien cache pour regénérer l'indice et les distracteurs
+            if (oldWord !== cleaned) {
+                delete appState.preGeneratedMap[cleaned];
+                delete audioCache[cleaned];
+            }
+
+            editingWordIndex = null;
+            document.getElementById("editWordBox").classList.add("hidden");
+            renderEditableWordsList();
+            showToast("Mot mis à jour !", "success");
+        }
+
+        function cancelEditingWord() {
+            editingWordIndex = null;
+            const editBox = document.getElementById("editWordBox");
+            if (editBox) editBox.classList.add("hidden");
+        }
+
+        function removeWordAt(index) {
+            if (index < 0 || index >= appState.wordsList.length) return;
+            if (editingWordIndex === index) {
+                cancelEditingWord();
+            } else if (editingWordIndex !== null && index < editingWordIndex) {
+                editingWordIndex--;
+            }
+            appState.wordsList.splice(index, 1);
+            renderEditableWordsList();
+        }
+
+        function renderEditableWordsList() {
+            const container = document.getElementById("wordsListContainer");
+            const badge = document.getElementById("wordCountBadge");
+            const startBtn = document.getElementById("startQuizBtn");
+
+            const count = appState.wordsList.length;
+            if (badge) {
+                badge.textContent = `${count} mot${count > 1 ? "s" : ""}`;
+            }
+            if (startBtn) {
+                startBtn.disabled = count === 0;
+            }
+
+            if (!container) return;
+
+            if (count === 0) {
+                container.innerHTML = `
+                    <div class="w-full text-center py-4 text-slate-400 font-semibold text-sm">
+                        Aucun mot pour l'instant. Ajoute des mots ci-dessus ou clique sur « Liste d'exemple ».
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = appState.wordsList.map((word, idx) => `
+                <div class="inline-flex items-center gap-1.5 bg-white border-2 border-sky-200 rounded-2xl pl-3.5 pr-2 py-2 shadow-sm">
+                    <button type="button" data-action="edit-word" data-index="${idx}" title="Modifier ce mot"
+                        class="font-display font-bold text-base text-slate-800 hover:text-sky-600 transition-colors flex items-center gap-1.5">
+                        <span>${escapeHtml(word)}</span>
+                        <i data-lucide="pencil" class="w-3.5 h-3.5 text-slate-400"></i>
+                    </button>
+                    <button type="button" data-action="remove-word" data-index="${idx}" title="Supprimer ce mot"
+                        aria-label="Supprimer ${escapeHtml(word)}"
+                        class="p-1 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors">
+                        <i data-lucide="x" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            `).join("");
+
+            lucide.createIcons();
+        }
+
+        // =========================================================================
+        // APPELS GEMINI API (VISION / INDICES / DISTRACTEURS) + SECOURS LOCAL
+        // =========================================================================
+        async function fetchWithRetry(url, payload, maxRetries = 2) {
+            let delay = 900;
+            for (let attempt = 0; attempt <= maxRetries; attempt++) {
+                const controller = new AbortController();
+                const timeoutId = window.setTimeout(() => controller.abort(), 18000);
+                try {
+                    const response = await fetch(url, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        signal: controller.signal,
+                        body: JSON.stringify(payload)
+                    });
+                    window.clearTimeout(timeoutId);
+
+                    if (!response.ok) {
+                        if ((response.status === 429 || response.status >= 500) && attempt < maxRetries) {
+                            await new Promise(r => window.setTimeout(r, delay));
+                            delay *= 2;
+                            continue;
+                        }
+                        throw new Error(`Erreur API HTTP ${response.status}`);
+                    }
+                    return await response.json();
+                } catch (err) {
+                    window.clearTimeout(timeoutId);
+                    if (attempt < maxRetries) {
+                        await new Promise(r => window.setTimeout(r, delay));
+                        delay *= 2;
+                        continue;
+                    }
+                    throw err;
+                }
+            }
+        }
+
+        async function extractWordsAndQuizFromImage(base64Data, mimeType) {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_VISION_MODEL}:generateContent?key=${apiKey}`;
+
+            const payload = {
+                contents: [{
+                    role: "user",
+                    parts: [
+                        {
+                            text: "Extrais tous les mots d'orthographe français lisibles sur cette image de liste scolaire. Pour chaque mot, rédige un indice simple et clair adapté à un enfant (sans donner le mot exact) et propose exactement 3 variantes d'orthographe trompeuses (fautes d'orthographe fréquentes : accents, lettres muettes, doubles consonnes, sons proches) différentes du mot correct."
+                        },
+                        {
+                            inlineData: {
+                                mimeType,
+                                data: base64Data
+                            }
+                        }
+                    ]
+                }],
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "ARRAY",
+                        items: {
+                            type: "OBJECT",
+                            properties: {
+                                word: { type: "STRING" },
+                                hint: { type: "STRING" },
+                                distractors: {
+                                    type: "ARRAY",
+                                    items: { type: "STRING" }
+                                }
+                            },
+                            required: ["word", "hint", "distractors"]
+                        }
+                    }
+                }
+            };
+
+            const data = await fetchWithRetry(url, payload);
+            const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text || "[]";
+            const parsed = JSON.parse(rawText);
+
+            return (Array.isArray(parsed) ? parsed : [])
+                .map(entry => {
+                    const word = cleanWordInput(entry.word);
+                    if (!word) return null;
+                    const hint = String(entry.hint || "").trim() || buildFallbackHint(word);
+                    const distractors = normalizeDistractors(word, entry.distractors);
+                    return { word, hint, distractors };
+                })
+                .filter(Boolean);
+        }
+
+        async function generateQuizItemsForWords(words) {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_VISION_MODEL}:generateContent?key=${apiKey}`;
+
+            const payload = {
+                contents: [{
+                    role: "user",
+                    parts: [{
+                        text: `Voici une liste de mots d'orthographe en français : ${JSON.stringify(words)}. Pour chaque mot, rédige un indice court, clair et amusant adapté à un enfant (sans écrire le mot exact), et génère exactement 3 variantes d'orthographe trompeuses (fautes d'orthographe fréquentes : accents, lettres muettes, doubles consonnes ou sons proches) différentes du mot exact.`
+                    }]
+                }],
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "ARRAY",
+                        items: {
+                            type: "OBJECT",
+                            properties: {
+                                word: { type: "STRING" },
+                                hint: { type: "STRING" },
+                                distractors: {
+                                    type: "ARRAY",
+                                    items: { type: "STRING" }
+                                }
+                            },
+                            required: ["word", "hint", "distractors"]
+                        }
+                    }
+                }
+            };
+
+            const data = await fetchWithRetry(url, payload);
+            const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text || "[]";
+            const parsed = JSON.parse(rawText);
+            const parsedMap = new Map();
+
+            if (Array.isArray(parsed)) {
+                parsed.forEach(entry => {
+                    const w = cleanWordInput(entry.word);
+                    if (w) {
+                        parsedMap.set(w.toLowerCase(), {
+                            hint: String(entry.hint || "").trim(),
+                            distractors: Array.isArray(entry.distractors) ? entry.distractors : []
+                        });
+                    }
+                });
+            }
+
+            return words.map(word => {
+                const found = parsedMap.get(word.toLowerCase());
+                return {
+                    word,
+                    hint: (found && found.hint) ? found.hint : buildFallbackHint(word),
+                    distractors: normalizeDistractors(word, found ? found.distractors : [])
+                };
+            });
+        }
+
+        function buildFallbackHint(word) {
+            const firstLetter = word.charAt(0).toUpperCase();
+            return `Mot de ${word.length} lettres qui commence par « ${firstLetter} ».`;
+        }
+
+        function normalizeDistractors(targetWord, rawDistractors = []) {
+            const result = [];
+            const seen = new Set([targetWord.toLowerCase()]);
+
+            for (const cand of (Array.isArray(rawDistractors) ? rawDistractors : [])) {
+                const cleaned = String(cand || "").trim();
+                if (cleaned && !seen.has(cleaned.toLowerCase())) {
+                    seen.add(cleaned.toLowerCase());
+                    result.push(cleaned);
+                }
+                if (result.length === 3) break;
+            }
+
+            const fallbackGenerators = [
+                w => w.normalize("NFD").replace(/[\u0300-\u036f]/g, ""),
+                w => w.replace(/(.)\1+/g, "$1"),
+                w => w.replace(/ph/gi, "f").replace(/f(?=[aeiouyàéèêëîïôùû])/gi, "ph"),
+                w => w.replace(/eau/gi, "o").replace(/o(?=[bcdfghjklmnpqrstvwxz]{1,2}$)/gi, "au"),
+                w => w.replace(/([bcdfghjklmnpqrstvwxz])(?=[aeiouyàéèêëîïôùû])/i, "$1$1"),
+                w => w.replace(/[tsdxz]$/i, "")
+            ];
+
+            for (const fn of fallbackGenerators) {
+                if (result.length >= 3) break;
+                const variant = fn(targetWord);
+                if (variant && variant.length >= 2 && !seen.has(variant.toLowerCase())) {
+                    seen.add(variant.toLowerCase());
+                    result.push(variant);
+                }
+            }
+
+            while (result.length < 3) {
+                const extra = `${targetWord}e`;
+                if (!seen.has(extra.toLowerCase())) {
+                    seen.add(extra.toLowerCase());
+                    result.push(extra);
+                } else {
+                    const alt = targetWord.slice(0, -1) || `${targetWord}s`;
+                    seen.add(alt.toLowerCase());
+                    result.push(alt);
+                }
+            }
+
+            return result.slice(0, 3);
+        }
+
+        // =========================================================================
+        // ÉTAPE 3 : QCM INTERACTIF AVEC RÉPÉTITION ESPACÉE
+        // =========================================================================
+        async function prepareAndStartQuiz(onlyMistakes = false) {
+            if (isDebouncedAction()) return;
+            hideToast();
+
+            if (!onlyMistakes && appState.wordsList.length === 0) {
+                showToast("Ajoute au moins un mot avant de lancer le QCM.", "warning");
+                return;
+            }
+
+            // Si on demande de revoir uniquement les mots ratés du QCM précédent
+            if (onlyMistakes) {
+                const mistakeSet = appState.mistakeWords;
+                const subset = appState.preparedItems.filter(item => mistakeSet.has(item.word));
+                if (subset.length > 0) {
+                    launchQuizSession(subset);
+                    return;
+                }
+            }
+
+            const missingWords = appState.wordsList.filter(w => !appState.preGeneratedMap[w]);
+
+            if (missingWords.length > 0) {
+                switchStep("stepUpload");
+                const loadingCard = document.getElementById("loadingCard");
+                const loadingTitle = document.getElementById("loadingTitle");
+                const loadingSubtitle = document.getElementById("loadingSubtitle");
+                if (loadingTitle) loadingTitle.textContent = "Préparation du QCM magique...";
+                if (loadingSubtitle) loadingSubtitle.textContent = "Création des indices et des variantes d'orthographe...";
+                if (loadingCard) loadingCard.classList.remove("hidden");
+
+                try {
+                    const generated = await generateQuizItemsForWords(missingWords);
+                    generated.forEach(item => {
+                        appState.preGeneratedMap[item.word] = item;
+                    });
+                } catch (err) {
+                    console.warn("Génération IA indisponible, utilisation des variantes locales :", err);
+                    missingWords.forEach(w => {
+                        appState.preGeneratedMap[w] = {
+                            word: w,
+                            hint: buildFallbackHint(w),
+                            distractors: normalizeDistractors(w, [])
+                        };
+                    });
+                } finally {
+                    if (loadingCard) loadingCard.classList.add("hidden");
+                }
+            }
+
+            const fullPrepared = appState.wordsList.map(w => appState.preGeneratedMap[w]);
+            launchQuizSession(fullPrepared);
+        }
+
+        function launchQuizSession(items) {
+            appState.preparedItems = items.map(item => ({
+                word: item.word,
+                hint: item.hint,
+                distractors: [...item.distractors]
+            }));
+
+            // Lancer le préchargement vocal en temps masqué pendant le QCM
+            preloadDictationAudioInBackground(appState.wordsList);
+
+            appState.quizItems = shuffleArray(items.map(item => ({
+                word: item.word,
+                hint: item.hint,
+                distractors: [...item.distractors],
+                isRetry: false,
+                hadErrorBefore: false
+            })));
+
+            appState.initialTotal = appState.quizItems.length;
+            appState.masteredCount = 0;
+            appState.firstTryWords = new Set();
+            appState.mistakeWords = new Set();
+            appState.currentIndex = 0;
+            appState.streak = 0;
+            appState.answeredCurrent = false;
+
+            switchStep("stepQuiz");
+            renderCurrentQuizQuestion();
+        }
+
+        function updateQuizProgressUI() {
+            const totalQueue = appState.quizItems.length;
+            const current = appState.quizItems[appState.currentIndex];
+            if (!current) return;
+
+            const ratio = appState.initialTotal > 0
+                ? Math.min(100, (appState.masteredCount / appState.initialTotal) * 100)
+                : 0;
+
+            const label = current.isRetry
+                ? `Révision • Question ${appState.currentIndex + 1} / ${totalQueue}`
+                : `Question ${appState.currentIndex + 1} / ${totalQueue}`;
+
+            document.getElementById("questionProgressText").textContent = label;
+            document.getElementById("progressBar").style.width = `${Math.max(8, ratio)}%`;
+            document.getElementById("scoreDisplay").textContent = `${appState.masteredCount}/${appState.initialTotal}`;
+
+            const retryBadge = document.getElementById("retryBadge");
+            if (current.isRetry) retryBadge.classList.remove("hidden");
+            else retryBadge.classList.add("hidden");
+
+            const streakEl = document.getElementById("streakText");
+            if (appState.streak >= 2) {
+                streakEl.textContent = `🔥 Série : ${appState.streak}`;
+                streakEl.classList.remove("hidden");
+            } else {
+                streakEl.classList.add("hidden");
+            }
+        }
+
+        function renderCurrentQuizQuestion() {
+            appState.answeredCurrent = false;
+            const current = appState.quizItems[appState.currentIndex];
+            if (!current) {
+                showQuizSummaryScreen();
+                return;
+            }
+
+            updateQuizProgressUI();
+
+            // Grande carte d'indice textuel
+            document.getElementById("hintText").textContent = current.hint;
+
+            // Masquer le feedback précédent
+            const feedbackArea = document.getElementById("feedbackArea");
+            if (feedbackArea) feedbackArea.classList.add("hidden");
+
+            // Construire et mélanger les 4 propositions
+            const choices = shuffleArray([current.word, ...current.distractors.slice(0, 3)]);
+            const optionsGrid = document.getElementById("optionsGrid");
+            optionsGrid.innerHTML = choices.map((choiceText, idx) => `
+                <button type="button"
+                    data-action="select-option"
+                    data-option-index="${idx}"
+                    data-choice="${escapeHtml(choiceText)}"
+                    class="quiz-option-btn btn-3d w-full px-5 py-4 rounded-2xl bg-sky-50 hover:bg-sky-100 border-2 border-sky-200 border-b-4 font-display font-bold text-xl text-slate-800 text-center transition-colors">
+                    ${escapeHtml(choiceText)}
+                </button>
+            `).join("");
+        }
+
+        function handleQuizOptionClick(buttonEl) {
+            if (isDebouncedAction() || appState.answeredCurrent) return;
+            appState.answeredCurrent = true;
+
+            const selectedWord = buttonEl.getAttribute("data-choice") || "";
+            const current = appState.quizItems[appState.currentIndex];
+            if (!current) return;
+
+            const isCorrect = selectedWord.toLowerCase() === current.word.toLowerCase();
+            const allOptionBtns = document.querySelectorAll(".quiz-option-btn");
+
+            allOptionBtns.forEach(btn => {
+                btn.disabled = true;
+                btn.classList.remove("hover:bg-sky-100");
+                const txt = (btn.getAttribute("data-choice") || "").toLowerCase();
+                if (txt === current.word.toLowerCase()) {
+                    btn.classList.remove("bg-sky-50", "border-sky-200", "text-slate-800");
+                    btn.classList.add("bg-emerald-500", "border-emerald-700", "text-white");
+                } else if (btn === buttonEl && !isCorrect) {
+                    btn.classList.remove("bg-sky-50", "border-sky-200", "text-slate-800");
+                    btn.classList.add("bg-rose-500", "border-rose-700", "text-white", "animate-wiggle");
+                } else {
+                    btn.classList.add("opacity-55");
+                }
+            });
+
+            const feedbackArea = document.getElementById("feedbackArea");
+            const feedbackMsg = document.getElementById("feedbackMessage");
+            const nextBtn = document.getElementById("nextQuestionBtn");
+
+            if (isCorrect) {
+                appState.masteredCount++;
+                appState.streak++;
+
+                if (!current.isRetry && !current.hadErrorBefore) {
+                    appState.firstTryWords.add(current.word);
+                }
+
+                updateQuizProgressUI();
+
+                const praise = current.isRetry
+                    ? "Bravo pour ce rattrapage ! Ce mot est bien validé 🎯✨"
+                    : PRAISE_MESSAGES[appState.currentIndex % PRAISE_MESSAGES.length];
+
+                feedbackMsg.className = "p-4 rounded-2xl font-bold text-base mb-4 bg-emerald-50 border-2 border-emerald-200 text-emerald-800";
+                feedbackMsg.textContent = praise;
+                playQuizSoundEffect("correct");
+
+                if (typeof confetti === "function") {
+                    confetti({ particleCount: 40, spread: 55, origin: { y: 0.72 } });
+                }
+            } else {
+                appState.streak = 0;
+                appState.mistakeWords.add(current.word);
+
+                // Réinsérer le mot raté 2 à 3 questions plus tard dans le QCM
+                const remainingAfter = appState.quizItems.length - (appState.currentIndex + 1);
+                const offset = remainingAfter >= 3 ? 3 : Math.max(1, remainingAfter);
+                const insertPos = Math.min(appState.quizItems.length, appState.currentIndex + 1 + offset);
+
+                appState.quizItems.splice(insertPos, 0, {
+                    word: current.word,
+                    hint: current.hint,
+                    distractors: [...current.distractors],
+                    isRetry: true,
+                    hadErrorBefore: true
+                });
+
+                feedbackMsg.className = "p-4 rounded-2xl font-bold text-base mb-4 bg-rose-50 border-2 border-rose-200 text-rose-800";
+                feedbackMsg.innerHTML = `
+                    Oups ! La bonne orthographe est :
+                    <span class="underline decoration-2 font-display text-lg text-emerald-700">${escapeHtml(current.word)}</span>
+                    <span class="block text-xs font-extrabold text-amber-800 mt-1.5">
+                        🔁 Ce mot reviendra un peu plus tard pour bien l'ancrer !
+                    </span>
+                `;
+                playQuizSoundEffect("wrong");
+            }
+
+            const isLast = appState.currentIndex >= appState.quizItems.length - 1;
+            nextBtn.innerHTML = isLast
+                ? `<span>Voir le bilan du QCM</span><i data-lucide="award" class="w-5 h-5"></i>`
+                : `<span>Mot suivant</span><i data-lucide="arrow-right" class="w-5 h-5"></i>`;
+
+            feedbackArea.classList.remove("hidden");
+            lucide.createIcons();
+        }
+
+        function nextQuizQuestion() {
+            if (isDebouncedAction()) return;
+            appState.currentIndex++;
+            if (appState.currentIndex < appState.quizItems.length) {
+                renderCurrentQuizQuestion();
+            } else {
+                showQuizSummaryScreen();
+            }
+        }
+
+        // =========================================================================
+        // PRÉCHARGEMENT VOCAL EN TEMPS MASQUÉ (GEMINI TTS + SECOURS SPEECHSYNTHESIS)
+        // =========================================================================
+        function preloadDictationAudioInBackground(words) {
+            const uniqueWords = [...new Set((words || []).map(w => String(w || "").trim()).filter(Boolean))];
+            appState.ttsTotal = uniqueWords.length;
+            appState.ttsReadyCount = uniqueWords.filter(w => Boolean(audioCache[w])).length;
+            updateTtsProgressUI();
+
+            const queue = uniqueWords.filter(w => !audioCache[w] && !audioInFlight[w]);
+            const concurrency = 2;
+
+            async function worker() {
+                while (queue.length > 0) {
+                    const word = queue.shift();
+                    if (!word || audioCache[word]) continue;
+                    await fetchAndCacheWordAudio(word);
+                }
+            }
+
+            for (let i = 0; i < Math.min(concurrency, queue.length); i++) {
+                worker();
+            }
+        }
+
+        function updateTtsProgressUI() {
+            const label = document.getElementById("ttsProgressLabel");
+            const dot = document.getElementById("ttsStatusDot");
+            const summaryAudio = document.getElementById("quizSummaryAudioStatus");
+
+            const ready = appState.ttsReadyCount;
+            const total = appState.ttsTotal;
+
+            if (label) {
+                if (total > 0 && ready >= total) {
+                    label.textContent = `Voix de dictée prête (${ready}/${total} mots) ✓`;
+                    if (dot) {
+                        dot.classList.remove("bg-sky-400", "animate-pulse");
+                        dot.classList.add("bg-emerald-500");
+                    }
+                } else {
+                    label.textContent = `Préparation de la voix de dictée : ${ready}/${total} mots prêts`;
+                    if (dot) {
+                        dot.classList.remove("bg-emerald-500");
+                        dot.classList.add("bg-sky-400", "animate-pulse");
+                    }
+                }
+            }
+
+            if (summaryAudio) {
+                if (total > 0 && ready >= total) {
+                    summaryAudio.textContent = `Voix de dictée prête (${ready}/${total} mots)`;
+                } else {
+                    summaryAudio.textContent = `Voix prête (${ready}/${total} préchargés • secours vocal actif)`;
+                }
+            }
+        }
+
+        async function fetchAndCacheWordAudio(word) {
+            if (audioCache[word]) return audioCache[word];
+            if (audioInFlight[word]) return audioInFlight[word];
+
+            const promise = (async () => {
+                const controller = new AbortController();
+                const timeoutId = window.setTimeout(() => controller.abort(), 14000);
+
+                try {
+                    const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_TTS_MODEL}:generateContent?key=${apiKey}`;
+                    const payload = {
+                        contents: [{
+                            parts: [{
+                                text: `Prononce clairement en français pour une dictée d'enfant : ${word}... ${word}.`
+                            }]
+                        }],
+                        generationConfig: {
+                            responseModalities: ["AUDIO"],
+                            speechConfig: {
+                                voiceConfig: {
+                                    prebuiltVoiceConfig: { voiceName: "Aoede" }
+                                }
+                            }
+                        }
+                    };
+
+                    const response = await fetch(url, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        signal: controller.signal,
+                        body: JSON.stringify(payload)
+                    });
+
+                    window.clearTimeout(timeoutId);
+                    if (!response.ok) throw new Error(`TTS HTTP ${response.status}`);
+
+                    const data = await response.json();
+                    const inlineData = data.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+                    if (!inlineData?.data) throw new Error("Audio TTS manquant");
+
+                    const sampleRate = extractSampleRateFromMime(inlineData.mimeType) || 24000;
+                    const wavBlob = pcm16Base64ToWavBlob(inlineData.data, sampleRate);
+                    const blobUrl = URL.createObjectURL(wavBlob);
+
+                    audioCache[word] = blobUrl;
+                    appState.ttsReadyCount = appState.wordsList.filter(w => Boolean(audioCache[w])).length;
+                    updateTtsProgressUI();
+                    return blobUrl;
+                } catch (err) {
+                    window.clearTimeout(timeoutId);
+                    return null;
+                } finally {
+                    delete audioInFlight[word];
+                }
+            })();
+
+            audioInFlight[word] = promise;
+            return promise;
+        }
+
+        function extractSampleRateFromMime(mimeType) {
+            if (!mimeType) return 24000;
+            const match = String(mimeType).match(/rate=(\d+)/i);
+            return match ? parseInt(match[1], 10) : 24000;
+        }
+
+        function pcm16Base64ToWavBlob(base64Data, sampleRate = 24000) {
+            const binaryStr = atob(base64Data);
+            const pcmLength = binaryStr.length;
+            const wavBuffer = new ArrayBuffer(44 + pcmLength);
+            const view = new DataView(wavBuffer);
+
+            const writeStr = (offset, str) => {
+                for (let i = 0; i < str.length; i++) {
+                    view.setUint8(offset + i, str.charCodeAt(i));
+                }
+            };
+
+            const numChannels = 1;
+            const bitsPerSample = 16;
+            const byteRate = sampleRate * numChannels * (bitsPerSample / 8);
+            const blockAlign = numChannels * (bitsPerSample / 8);
+
+            writeStr(0, "RIFF");
+            view.setUint32(4, 36 + pcmLength, true);
+            writeStr(8, "WAVE");
+            writeStr(12, "fmt ");
+            view.setUint32(16, 16, true);
+            view.setUint16(20, 1, true);
+            view.setUint16(22, numChannels, true);
+            view.setUint32(24, sampleRate, true);
+            view.setUint32(28, byteRate, true);
+            view.setUint16(32, blockAlign, true);
+            view.setUint16(34, bitsPerSample, true);
+            writeStr(36, "data");
+            view.setUint32(40, pcmLength, true);
+
+            const targetBytes = new Uint8Array(wavBuffer, 44);
+            for (let i = 0; i < pcmLength; i++) {
+                targetBytes[i] = binaryStr.charCodeAt(i);
+            }
+
+            return new Blob([wavBuffer], { type: "audio/wav" });
+        }
+
+        function setSpeakingVisualState(isSpeaking, labelText) {
+            const card = document.getElementById("dictationCard");
+            const waveLabel = document.getElementById("soundWaveLabel");
+            if (card) {
+                if (isSpeaking) card.classList.add("is-speaking");
+                else card.classList.remove("is-speaking");
+            }
+            if (waveLabel && labelText) {
+                waveLabel.textContent = labelText;
+            }
+        }
+
+        function stopCurrentAudio() {
+            audioPlaybackToken++;
+            if (currentAudioElement) {
+                try {
+                    currentAudioElement.onended = null;
+                    currentAudioElement.onerror = null;
+                    currentAudioElement.pause();
+                    currentAudioElement.currentTime = 0;
+                } catch (e) {}
+                currentAudioElement = null;
+            }
+            if ("speechSynthesis" in window) {
+                try {
+                    window.speechSynthesis.cancel();
+                } catch (e) {}
+            }
+            setSpeakingVisualState(false, "Prêt à écouter");
+        }
+
+        async function playWordAudio(word, playbackRate = 1.0) {
+            if (!word) return;
+            stopCurrentAudio();
+            const token = ++audioPlaybackToken;
+
+            const noteEl = document.getElementById("dictationAudioNote");
+            const isSlow = playbackRate < 0.85;
+            setSpeakingVisualState(true, isSlow ? "Lecture lente... 🐢" : "Écoute bien le mot... 🔊");
+
+            let blobUrl = audioCache[word];
+            if (!blobUrl && audioInFlight[word]) {
+                blobUrl = await Promise.race([
+                    audioInFlight[word],
+                    new Promise(resolve => window.setTimeout(() => resolve(null), 1200))
+                ]);
+            }
+
+            if (token !== audioPlaybackToken) return;
+
+            if (blobUrl) {
+                try {
+                    const audio = new Audio(blobUrl);
+                    audio.playbackRate = playbackRate;
+                    currentAudioElement = audio;
+                    if (noteEl) noteEl.classList.add("hidden");
+
+                    audio.onended = () => {
+                        if (token === audioPlaybackToken) {
+                            setSpeakingVisualState(false, "Écris sur ta feuille ✍️");
+                        }
+                    };
+                    audio.onerror = () => {
+                        if (token === audioPlaybackToken) {
+                            setSpeakingVisualState(false, "Prêt à écouter");
+                        }
+                    };
+
+                    await audio.play();
+                    return;
+                } catch (err) {
+                    if (token !== audioPlaybackToken) return;
+                }
+            }
+
+            // Secours automatique via window.speechSynthesis en français (fr-FR)
+            if ("speechSynthesis" in window) {
+                try {
+                    window.speechSynthesis.cancel();
+                    const spokenText = isSlow ? word : `Le mot est : ${word}. ${word}.`;
+                    const utterance = new SpeechSynthesisUtterance(spokenText);
+                    utterance.lang = "fr-FR";
+                    utterance.rate = isSlow ? 0.65 : 0.92;
+
+                    const voices = window.speechSynthesis.getVoices();
+                    const frVoice = voices.find(v => v.lang && v.lang.toLowerCase().startsWith("fr"));
+                    if (frVoice) utterance.voice = frVoice;
+
+                    utterance.onend = () => {
+                        if (token === audioPlaybackToken) {
+                            setSpeakingVisualState(false, "Écris sur ta feuille ✍️");
+                        }
+                    };
+                    utterance.onerror = () => {
+                        if (token === audioPlaybackToken) {
+                            setSpeakingVisualState(false, "Prêt à écouter");
+                        }
+                    };
+
+                    window.__orthoUtterance = utterance;
+                    if (noteEl) noteEl.classList.add("hidden");
+                    window.speechSynthesis.speak(utterance);
+                    return;
+                } catch (err) {
+                    // Passer au secours visuel
+                }
+            }
+
+            // Ultime secours visuel si l'audio est indisponible sur l'appareil
+            setSpeakingVisualState(false, "Audio indisponible");
+            const hintBox = document.getElementById("dictationHintBox");
+            const hintLabel = document.getElementById("toggleDictationHintLabel");
+            if (hintBox) hintBox.classList.remove("hidden");
+            if (hintLabel) hintLabel.textContent = "Masquer l'indice";
+            if (noteEl) {
+                noteEl.textContent = "Lecture vocale indisponible ici : l'indice s'affiche à l'écran.";
+                noteEl.classList.remove("hidden");
+            }
+        }
+
+        // =========================================================================
+        // ÉTAPE 3B : BILAN DU QCM -> TRANSITION VERS LA DICTÉE
+        // =========================================================================
+        function showQuizSummaryScreen() {
+            switchStep("stepQuizSummary");
+            playQuizSoundEffect("fanfare");
+
+            const total = appState.initialTotal;
+            const firstTryCount = appState.firstTryWords.size;
+            const recoveredCount = appState.mistakeWords.size;
+
+            document.getElementById("firstTryCountText").textContent = `${firstTryCount} / ${total}`;
+            document.getElementById("recoveredCountText").textContent = `${recoveredCount} mot${recoveredCount > 1 ? "s" : ""}`;
+
+            if (recoveredCount === 0 && total > 0) {
+                document.getElementById("quizSummaryTitle").textContent = "Zéro faute du 1er coup ! 🌟";
+                document.getElementById("quizSummarySubtitle").textContent = "Tu maîtrises déjà toute la liste. Passe à la dictée sur feuille !";
+            } else {
+                document.getElementById("quizSummaryTitle").textContent = "Tous les mots sont validés ! ✅";
+                document.getElementById("quizSummarySubtitle").textContent = "Tu peux revoir les mots ratés ou passer directement à la dictée sur feuille.";
+            }
+
+            const mistakesBox = document.getElementById("summaryMistakesBox");
+            const mistakesChips = document.getElementById("summaryMistakesChips");
+            const reviewBtn = document.getElementById("reviewMistakesBtn");
+
+            if (recoveredCount > 0) {
+                mistakesBox.classList.remove("hidden");
+                reviewBtn.classList.remove("hidden");
+                mistakesChips.innerHTML = Array.from(appState.mistakeWords).map(w => `
+                    <span class="px-3 py-1 rounded-xl bg-white border border-amber-300 font-display font-bold text-sm text-amber-900">
+                        ${escapeHtml(w)}
+                    </span>
+                `).join("");
+            } else {
+                mistakesBox.classList.add("hidden");
+                reviewBtn.classList.add("hidden");
+            }
+
+            updateTtsProgressUI();
+            lucide.createIcons();
+        }
+
+        // =========================================================================
+        // ÉTAPE 4 : DICTÉE SUR FEUILLE DE PAPIER
+        // =========================================================================
+        function startDictationSession() {
+            if (isDebouncedAction()) return;
+            hideToast();
+
+            const sourceItems = appState.preparedItems.length > 0
+                ? appState.preparedItems
+                : appState.wordsList.map(w => appState.preGeneratedMap[w] || {
+                    word: w,
+                    hint: buildFallbackHint(w),
+                    distractors: []
+                });
+
+            if (sourceItems.length === 0) {
+                showToast("Aucun mot disponible pour la dictée.", "warning");
+                return;
+            }
+
+            preloadDictationAudioInBackground(sourceItems.map(i => i.word));
+
+            // Ordre aléatoire figé pour cette session de dictée et repris à l'identique sur la feuille parents
+            appState.dictationItems = shuffleArray(sourceItems.map(item => ({
+                word: item.word,
+                hint: item.hint || buildFallbackHint(item.word)
+            })));
+            appState.dictationIndex = 0;
+
+            switchStep("stepDictation");
+            renderCurrentDictationWord(true);
+        }
+
+        function restartDictationSession() {
+            if (isDebouncedAction()) return;
+            clearAllScheduledTimeouts();
+            stopCurrentAudio();
+
+            if (!appState.dictationItems || appState.dictationItems.length === 0) {
+                startDictationSession();
+                return;
+            }
+
+            appState.dictationIndex = 0;
+            switchStep("stepDictation");
+            renderCurrentDictationWord(true);
+            showToast("La dictée recommence au mot n° 1 !", "info");
+            scheduleTimeout(hideToast, 2200);
+        }
+
+        function renderCurrentDictationWord(autoPlay = true) {
+            const total = appState.dictationItems.length;
+            const currentPos = appState.dictationIndex + 1;
+            const current = appState.dictationItems[appState.dictationIndex];
+            if (!current) {
+                showFinalVictoryScreen();
+                return;
+            }
+
+            const ratio = total > 0 ? Math.min(100, (currentPos / total) * 100) : 0;
+
+            document.getElementById("dictationProgressText").textContent = `Mot ${currentPos} sur ${total}`;
+            document.getElementById("dictationProgressBar").style.width = `${Math.max(8, ratio)}%`;
+            document.getElementById("dictationCounterBadge").textContent = `${currentPos}/${total}`;
+            document.getElementById("dictationWordNumber").textContent = `${currentPos}`;
+            document.getElementById("dictationWordHeading").textContent = `Mot ${currentPos} sur ${total}`;
+
+            // Réinitialiser l'indice masqué
+            const hintBox = document.getElementById("dictationHintBox");
+            const hintLabel = document.getElementById("toggleDictationHintLabel");
+            const noteEl = document.getElementById("dictationAudioNote");
+            if (hintBox) {
+                hintBox.textContent = current.hint;
+                hintBox.classList.add("hidden");
+            }
+            if (hintLabel) hintLabel.textContent = "Afficher l'indice";
+            if (noteEl) noteEl.classList.add("hidden");
+
+            const isLast = appState.dictationIndex >= total - 1;
+            const nextBtn = document.getElementById("nextDictationBtn");
+            if (nextBtn) {
+                nextBtn.innerHTML = isLast
+                    ? `<span>Terminer la dictée</span><i data-lucide="check-circle" class="w-6 h-6"></i>`
+                    : `<span>Mot suivant</span><i data-lucide="arrow-right" class="w-6 h-6"></i>`;
+            }
+
+            lucide.createIcons();
+
+            if (autoPlay) {
+                scheduleTimeout(() => {
+                    playWordAudio(current.word, 1.0);
+                }, 160);
+            }
+        }
+
+        function repeatCurrentDictationWord(rate = 1.0) {
+            if (isDebouncedAction()) return;
+            const current = appState.dictationItems[appState.dictationIndex];
+            if (!current) return;
+            playWordAudio(current.word, rate);
+        }
+
+        function toggleDictationHint() {
+            if (isDebouncedAction()) return;
+            const hintBox = document.getElementById("dictationHintBox");
+            const hintLabel = document.getElementById("toggleDictationHintLabel");
+            if (!hintBox) return;
+
+            const isNowHidden = hintBox.classList.toggle("hidden");
+            if (hintLabel) {
+                hintLabel.textContent = isNowHidden ? "Afficher l'indice" : "Masquer l'indice";
+            }
+        }
+
+        function nextDictationWord() {
+            if (isDebouncedAction()) return;
+            clearAllScheduledTimeouts();
+            stopCurrentAudio();
+
+            appState.dictationIndex++;
+            if (appState.dictationIndex < appState.dictationItems.length) {
+                renderCurrentDictationWord(true);
+            } else {
+                showFinalVictoryScreen();
+            }
+        }
+
+        // =========================================================================
+        // ÉTAPE 5 : FEUILLE DE CORRECTION POUR LES PARENTS
+        // =========================================================================
+        function showFinalVictoryScreen() {
+            switchStep("stepResults");
+
+            const totalDictated = appState.dictationItems.length;
+            const qcmTotal = appState.initialTotal || totalDictated;
+            const firstTryCount = appState.firstTryWords.size;
+
+            document.getElementById("finalDictationCountText").textContent = `${totalDictated} mot${totalDictated > 1 ? "s" : ""}`;
+            document.getElementById("finalQcmFirstTryText").textContent = `${firstTryCount} / ${qcmTotal}`;
+
+            const ratio = qcmTotal > 0 ? firstTryCount / qcmTotal : 1;
+            const stars = ratio >= 0.8 ? 3 : (ratio >= 0.45 ? 2 : 1);
+            document.getElementById("starsContainer").innerHTML = [1, 2, 3].map(n => `
+                <i data-lucide="star" class="w-6 h-6 ${n <= stars ? "text-amber-400 fill-amber-400" : "text-slate-300"}"></i>
+            `).join("");
+
+            if (typeof confetti === "function") {
+                confetti({ particleCount: 95, spread: 75, origin: { y: 0.65 } });
+            }
+
+            // Feuille de correction numérotée dans l'ordre exact de la dictée
+            const listEl = document.getElementById("parentCorrectionList");
+            listEl.innerHTML = appState.dictationItems.map((item, idx) => {
+                const hadEffortAtQcm = appState.mistakeWords.has(item.word);
+                return `
+                    <li class="flex items-center justify-between gap-3 bg-white px-4 py-3 rounded-2xl border ${hadEffortAtQcm ? "border-amber-300" : "border-indigo-100"} shadow-sm">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <span class="w-8 h-8 rounded-xl bg-indigo-100 text-indigo-700 font-display font-bold text-sm flex items-center justify-center shrink-0">
+                                ${idx + 1}
+                            </span>
+                            <div class="min-w-0">
+                                <span class="font-display font-bold text-xl text-slate-800 tracking-wide break-words">
+                                    ${escapeHtml(item.word)}
+                                </span>
+                                ${hadEffortAtQcm ? `<span class="ml-2 inline-block px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[11px] font-extrabold">Effort au QCM</span>` : ""}
+                            </div>
+                        </div>
+                        <button type="button"
+                            data-action="listen-correction-word"
+                            data-word="${escapeHtml(item.word)}"
+                            class="px-3.5 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 font-bold text-xs flex items-center gap-1.5 shrink-0 transition-colors">
+                            <i data-lucide="volume-2" class="w-4 h-4"></i>
+                            <span>Écouter</span>
+                        </button>
+                    </li>
+                `;
+            }).join("");
+
+            lucide.createIcons();
+        }
+
+        // =========================================================================
+        // DÉLÉGATION GLOBALE D'ÉVÉNEMENTS & UTILITAIRES
+        // =========================================================================
+        function shuffleArray(arr) {
+            const copy = [...arr];
+            for (let i = copy.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [copy[i], copy[j]] = [copy[j], copy[i]];
+            }
+            return copy;
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#039;");
+        }
+
+        document.addEventListener("click", event => {
+            const actionEl = event.target.closest("[data-action]");
+            if (!actionEl) return;
+
+            const action = actionEl.getAttribute("data-action");
+            switch (action) {
+                case "go-home":
+                    if (!isDebouncedAction()) goHome();
+                    break;
+                case "toggle-sound":
+                    if (!isDebouncedAction()) toggleSound();
+                    break;
+                case "close-toast":
+                    hideToast();
+                    break;
+                case "open-manual":
+                    if (!isDebouncedAction()) openManualEntry();
+                    break;
+                case "load-demo":
+                    if (!isDebouncedAction()) loadDemoList();
+                    break;
+                case "edit-word": {
+                    const idx = parseInt(actionEl.getAttribute("data-index"), 10);
+                    if (!Number.isNaN(idx)) startEditingWord(idx);
+                    break;
+                }
+                case "remove-word": {
+                    const idx = parseInt(actionEl.getAttribute("data-index"), 10);
+                    if (!Number.isNaN(idx)) removeWordAt(idx);
+                    break;
+                }
+                case "save-edit-word":
+                    saveEditedWord();
+                    break;
+                case "cancel-edit-word":
+                    cancelEditingWord();
+                    break;
+                case "start-quiz":
+                    prepareAndStartQuiz(false);
+                    break;
+                case "restart-quiz":
+                    prepareAndStartQuiz(false);
+                    break;
+                case "review-mistakes":
+                    prepareAndStartQuiz(true);
+                    break;
+                case "select-option":
+                    handleQuizOptionClick(actionEl);
+                    break;
+                case "next-question":
+                    nextQuizQuestion();
+                    break;
+                case "start-dictation":
+                    startDictationSession();
+                    break;
+                case "dictation-repeat":
+                    repeatCurrentDictationWord(1.0);
+                    break;
+                case "dictation-slow":
+                    repeatCurrentDictationWord(0.72);
+                    break;
+                case "toggle-dictation-hint":
+                    toggleDictationHint();
+                    break;
+                case "dictation-next":
+                    nextDictationWord();
+                    break;
+                case "restart-dictation":
+                    restartDictationSession();
+                    break;
+                case "listen-correction-word": {
+                    const word = actionEl.getAttribute("data-word") || "";
+                    if (!isDebouncedAction() && word) {
+                        playWordAudio(word, 1.0);
+                    }
+                    break;
+                }
+                default:
+                    break;
+            }
+        });
+
+        window.addEventListener("DOMContentLoaded", () => {
+            const cameraInput = document.getElementById("cameraInput");
+            const galleryInput = document.getElementById("galleryInput");
+            const addWordForm = document.getElementById("addWordForm");
+
+            if (cameraInput) cameraInput.addEventListener("change", handleImageUpload);
+            if (galleryInput) galleryInput.addEventListener("change", handleImageUpload);
+            if (addWordForm) addWordForm.addEventListener("submit", addWordFromForm);
+
+            if ("speechSynthesis" in window) {
+                window.speechSynthesis.getVoices();
+                window.speechSynthesis.onvoiceschanged = () => {
+                    window.speechSynthesis.getVoices();
+                };
+            }
+
+            renderEditableWordsList();
+            lucide.createIcons();
+        });
+    </script>
+</body>
+</html>
