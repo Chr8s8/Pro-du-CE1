@@ -1148,6 +1148,39 @@
         // APPELS GEMINI API (VISION / INDICES / DISTRACTEURS) + SECOURS LOCAL
         // =========================================================================
         async function fetchWithRetry(url, payload, maxRetries = 2, timeoutMs = 18000) {
+            let delay = 900;
+            for (let attempt = 0; attempt <= maxRetries; attempt++) {
+                const controller = new AbortController();
+                const timeoutId = window.setTimeout(() => controller.abort(), timeoutMs);
+                try {
+                    const response = await fetch(url, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        signal: controller.signal,
+                        body: JSON.stringify(payload)
+                    });
+                    window.clearTimeout(timeoutId);
+
+                    if (!response.ok) {
+                        if ((response.status === 429 || response.status >= 500) && attempt < maxRetries) {
+                            await new Promise(r => window.setTimeout(r, delay));
+                            delay *= 2;
+                            continue;
+                        }
+                        throw new Error(`Erreur API HTTP ${response.status}`);
+                    }
+                    return await response.json();
+                } catch (err) {
+                    window.clearTimeout(timeoutId);
+                    if (attempt < maxRetries) {
+                        await new Promise(r => window.setTimeout(r, delay));
+                        delay *= 2;
+                        continue;
+                    }
+                    throw err;
+                }
+            }
+        }
 
         async function preprocessImageForOcr(base64Data, mimeType) {
             const img = await new Promise((resolve, reject) => {
