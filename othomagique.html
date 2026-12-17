@@ -16,6 +16,7 @@
     <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
     <!-- Tone.js pour les petits bruitages légers sans dépendance audio externe -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 
     <script>
         tailwind.config = {
@@ -1169,116 +1170,45 @@
         }
 
         async function extractWordsAndQuizFromImage(base64Data, mimeType) {
-            const url = geminiUrl(GEMINI_VISION_MODEL);
+            if (typeof Tesseract === "undefined") {
+                throw new Error("Lecteur photo indisponible : une connexion internet est nécessaire au premier usage.");
+            }
+            const { data } = await Tesseract.recognize(
+                "data:" + mimeType + ";base64," + base64Data,
+                "fra"
+            );
+            const raw = String(data.text || "")
+                .split(/[^A-Za-zÀ-ÿ'’\-]+/)
+                .map(w => w.trim().replace(/^['’\-]+|['’\-]+$/g, ""))
+                .filter(w => w.length >= 3 && /[A-Za-zÀ-ÿ]/.test(w));
+            const words = [];
+            for (const w of raw) {
+                const cleaned = cleanWordInput(w);
+                if (cleaned && !words.includes(cleaned)) words.push(cleaned);
+            }
+            const limited = words.slice(0, 12);
+            if (!limited.length) throw new Error("Aucun mot lisible sur la photo. Essaie une photo plus nette ou tape la liste à la main.");
+            return buildLocalQuizItems(limited);
+        }
 
-            const payload = {
-                contents: [{
-                    role: "user",
-                    parts: [
-                        {
-                            text: "Extrais tous les mots d'orthographe français lisibles sur cette image de liste scolaire. Pour chaque mot, rédige un indice simple et clair adapté à un enfant (sans donner le mot exact) et propose exactement 3 variantes d'orthographe trompeuses (fautes d'orthographe fréquentes : accents, lettres muettes, doubles consonnes, sons proches) différentes du mot correct."
-                        },
-                        {
-                            inlineData: {
-                                mimeType,
-                                data: base64Data
-                            }
-                        }
-                    ]
-                }],
-                generationConfig: {
-                    responseMimeType: "application/json",
-                    responseSchema: {
-                        type: "ARRAY",
-                        items: {
-                            type: "OBJECT",
-                            properties: {
-                                word: { type: "STRING" },
-                                hint: { type: "STRING" },
-                                distractors: {
-                                    type: "ARRAY",
-                                    items: { type: "STRING" }
-                                }
-                            },
-                            required: ["word", "hint", "distractors"]
-                        }
-                    }
-                }
-            };
+        async function generateQuizItemsForWords(words) {
+            return buildLocalQuizItems(words || []);
+        }
 
-            const data = await fetchWithRetry(url, payload);
-            const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text || "[]";
-            const parsed = JSON.parse(rawText);
-
-            return (Array.isArray(parsed) ? parsed : [])
-                .map(entry => {
-                    const word = cleanWordInput(entry.word);
+        
+        function buildLocalQuizItems(words) {
+            return (Array.isArray(words) ? words : [])
+                .map(w => {
+                    const word = cleanWordInput(w);
                     if (!word) return null;
-                    const hint = String(entry.hint || "").trim() || buildFallbackHint(word);
-                    const distractors = normalizeDistractors(word, entry.distractors);
+                    const hint = buildFallbackHint(word);
+                    const distractors = normalizeDistractors(word, []);
                     return { word, hint, distractors };
                 })
                 .filter(Boolean);
         }
 
-        async function generateQuizItemsForWords(words) {
-            const url = geminiUrl(GEMINI_VISION_MODEL);
-
-            const payload = {
-                contents: [{
-                    role: "user",
-                    parts: [{
-                        text: `Voici une liste de mots d'orthographe en français : ${JSON.stringify(words)}. Pour chaque mot, rédige un indice court, clair et amusant adapté à un enfant (sans écrire le mot exact), et génère exactement 3 variantes d'orthographe trompeuses (fautes d'orthographe fréquentes : accents, lettres muettes, doubles consonnes ou sons proches) différentes du mot exact.`
-                    }]
-                }],
-                generationConfig: {
-                    responseMimeType: "application/json",
-                    responseSchema: {
-                        type: "ARRAY",
-                        items: {
-                            type: "OBJECT",
-                            properties: {
-                                word: { type: "STRING" },
-                                hint: { type: "STRING" },
-                                distractors: {
-                                    type: "ARRAY",
-                                    items: { type: "STRING" }
-                                }
-                            },
-                            required: ["word", "hint", "distractors"]
-                        }
-                    }
-                }
-            };
-
-            const data = await fetchWithRetry(url, payload);
-            const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text || "[]";
-            const parsed = JSON.parse(rawText);
-            const parsedMap = new Map();
-
-            if (Array.isArray(parsed)) {
-                parsed.forEach(entry => {
-                    const w = cleanWordInput(entry.word);
-                    if (w) {
-                        parsedMap.set(w.toLowerCase(), {
-                            hint: String(entry.hint || "").trim(),
-                            distractors: Array.isArray(entry.distractors) ? entry.distractors : []
-                        });
-                    }
-                });
-            }
-
-            return words.map(word => {
-                const found = parsedMap.get(word.toLowerCase());
-                return {
-                    word,
-                    hint: (found && found.hint) ? found.hint : buildFallbackHint(word),
-                    distractors: normalizeDistractors(word, found ? found.distractors : [])
-                };
-            });
-        }
-
-        function buildFallbackHint(word) {
+function buildFallbackHint(word) {
             const firstLetter = word.charAt(0).toUpperCase();
             return `Mot de ${word.length} lettres qui commence par « ${firstLetter} ».`;
         }
@@ -1633,63 +1563,8 @@
         }
 
         async function fetchAndCacheWordAudio(word) {
-            if (audioCache[word]) return audioCache[word];
-            if (audioInFlight[word]) return audioInFlight[word];
-
-            const promise = (async () => {
-                const controller = new AbortController();
-                const timeoutId = window.setTimeout(() => controller.abort(), 14000);
-
-                try {
-                    const url = geminiUrl(GEMINI_TTS_MODEL);
-                    const payload = {
-                        contents: [{
-                            parts: [{
-                                text: `Prononce clairement en français pour une dictée d'enfant : ${word}... ${word}.`
-                            }]
-                        }],
-                        generationConfig: {
-                            responseModalities: ["AUDIO"],
-                            speechConfig: {
-                                voiceConfig: {
-                                    prebuiltVoiceConfig: { voiceName: "Aoede" }
-                                }
-                            }
-                        }
-                    };
-
-                    const response = await fetch(url, {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        signal: controller.signal,
-                        body: JSON.stringify(payload)
-                    });
-
-                    window.clearTimeout(timeoutId);
-                    if (!response.ok) throw new Error(`TTS HTTP ${response.status}`);
-
-                    const data = await response.json();
-                    const inlineData = data.candidates?.[0]?.content?.parts?.[0]?.inlineData;
-                    if (!inlineData?.data) throw new Error("Audio TTS manquant");
-
-                    const sampleRate = extractSampleRateFromMime(inlineData.mimeType) || 24000;
-                    const wavBlob = pcm16Base64ToWavBlob(inlineData.data, sampleRate);
-                    const blobUrl = URL.createObjectURL(wavBlob);
-
-                    audioCache[word] = blobUrl;
-                    appState.ttsReadyCount = appState.wordsList.filter(w => Boolean(audioCache[w])).length;
-                    updateTtsProgressUI();
-                    return blobUrl;
-                } catch (err) {
-                    window.clearTimeout(timeoutId);
-                    return null;
-                } finally {
-                    delete audioInFlight[word];
-                }
-            })();
-
-            audioInFlight[word] = promise;
-            return promise;
+            // Voix 100% locale : le navigateur prononce le mot, aucune clé API nécessaire.
+            return null;
         }
 
         function extractSampleRateFromMime(mimeType) {
