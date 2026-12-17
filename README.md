@@ -1,6 +1,6 @@
 # 🏆 Pro du CE1
 
-Appli éducative pour enfants de CE1 : **multiplications**, **orthographe** et l'appli originale **Othomagique**, en fichiers HTML autonomomes.
+Appli éducative pour enfants de CE1 : **multiplications**, **orthographe** et l'appli originale **Othomagique**, en fichiers HTML autonomes.
 
 ## Contenu
 - 🔐 Écran de connexion multi-utilisateurs (prénom pré-rempli « Maxime », avatars dont des dinosaures 🦖)
