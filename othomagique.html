@@ -641,9 +641,18 @@
         const getApiKey = () => localStorage.getItem("orthomagique-api-key") || "";
         function ensureApiKey() {
             if (getApiKey()) return getApiKey();
-            const k = window.prompt("La lecture des mots nécessite une clé API Google AI Studio (gratuite sur aistudio.google.com).\nColle ta clé ci-dessous, elle sera mémorisée sur cet appareil :");
-            if (k && k.trim()) { localStorage.setItem("orthomagique-api-key", k.trim()); return k.trim(); }
+            const k = window.prompt("Pour lire les mots, entre soit ta clé API Google AI Studio (gratuite sur aistudio.google.com), soit l’adresse du Dictée magique partagé (https://....workers.dev).\nElle sera mémorisée sur cet appareil :");
+            if (k && k.trim()) {
+                    const v = k.trim();
+                    if (/^https?:\/\//.test(v)) { localStorage.setItem("orthomagique-worker-url", v); return v; }
+                    localStorage.setItem("orthomagique-api-key", v); return v;
+                }
             throw new Error("Clé API manquante : impossible de lire la photo.");
+        function geminiUrl(model) {
+            const worker = localStorage.getItem("orthomagique-worker-url");
+            if (worker) return worker + "?model=" + encodeURIComponent(model);
+            return `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${ensureApiKey()}`;
+        }
         }
         const GEMINI_VISION_MODEL = "gemini-2.5-flash";
         const GEMINI_TTS_MODEL = "gemini-2.5-flash-preview-tts";
@@ -1160,7 +1169,7 @@
         }
 
         async function extractWordsAndQuizFromImage(base64Data, mimeType) {
-            const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_VISION_MODEL}:generateContent?key=${ensureApiKey()}`;
+            const url = geminiUrl(GEMINI_VISION_MODEL);
 
             const payload = {
                 contents: [{
@@ -1213,7 +1222,7 @@
         }
 
         async function generateQuizItemsForWords(words) {
-            const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_VISION_MODEL}:generateContent?key=${ensureApiKey()}`;
+            const url = geminiUrl(GEMINI_VISION_MODEL);
 
             const payload = {
                 contents: [{
@@ -1632,7 +1641,7 @@
                 const timeoutId = window.setTimeout(() => controller.abort(), 14000);
 
                 try {
-                    const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_TTS_MODEL}:generateContent?key=${ensureApiKey()}`;
+                    const url = geminiUrl(GEMINI_TTS_MODEL);
                     const payload = {
                         contents: [{
                             parts: [{
