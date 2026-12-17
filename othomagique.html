@@ -659,13 +659,13 @@
                     localStorage.setItem("orthomagique-api-key", v); return v;
                 }
             throw new Error("Clé API manquante : impossible de lire la photo.");
+        }
+
         const WORKER_ENDPOINT = "https://dictee-magique.chr8s.workers.dev";
 
         function geminiUrl(model) {
             const worker = localStorage.getItem("orthomagique-worker-url") || WORKER_ENDPOINT;
-            if (worker) return worker + "?model=" + encodeURIComponent(model);
-            return `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${ensureApiKey()}`;
-        }
+            return worker + "?model=" + encodeURIComponent(model);
         }
         const GEMINI_VISION_MODEL = "gemini-3.5-flash-lite";
         const GEMINI_TTS_MODEL = "gemini-2.5-flash-preview-tts";
@@ -2377,7 +2377,7 @@ function buildFallbackHint(word) {
             lucide.createIcons();
         });
     
-        document.title += " [v10]";
+        document.title += " [v11]";
         </script>
 </body>
 </html>
