@@ -267,6 +267,11 @@
                     <input type="text" id="newWordInput" placeholder="Ajouter un mot (ex. : cartable)..."
                         autocomplete="off"
                         class="flex-1 px-4 py-3 rounded-2xl border-2 border-slate-200 focus:border-sky-500 focus:outline-none font-bold text-slate-700 placeholder:font-normal">
+                    <button type="button" id="voiceWordBtn" title="Dicter les mots à la voix"
+                        class="btn-3d px-4 py-3 rounded-2xl bg-amber-400 hover:bg-amber-500 text-white font-bold flex items-center gap-1.5 transition-colors">
+                        <span class="text-lg">🎤</span>
+                        <span class="hidden sm:inline">Dicter</span>
+                    </button>
                     <button type="submit" id="addWordBtn"
                         class="btn-3d px-5 py-3 rounded-2xl bg-sky-500 hover:bg-sky-600 text-white font-bold flex items-center gap-1.5 border-b-4 border-sky-700 shrink-0">
                         <i data-lucide="plus" class="w-5 h-5"></i>
@@ -2123,6 +2128,48 @@ function buildFallbackHint(word) {
             }
         });
 
+        let voiceRecognitionActive = false;
+        const VOICE_STOPWORDS = new Set(["le", "la", "les", "un", "une", "du", "de", "des", "a", "à", "au", "aux", "et", "son", "sa", "ses", "mon", "ma", "ton", "ta", "nos", "vos", "ce", "cet", "cette"]);
+
+        function startVoiceWordCapture() {
+            const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (!SR) {
+                showToast("La dictée vocale n'est pas disponible sur ce navigateur. Essaie avec Chrome sur Android ou un ordinateur.", "warning");
+                return;
+            }
+            if (voiceRecognitionActive) return;
+            const rec = new SR();
+            rec.lang = "fr-FR";
+            rec.continuous = true;
+            rec.interimResults = false;
+            voiceRecognitionActive = true;
+            const btn = document.getElementById("voiceWordBtn");
+            if (btn) { btn.classList.add("animate-pulse"); btn.classList.add("bg-rose-500"); btn.classList.remove("bg-amber-400"); }
+            showToast("🎤 Parle : lis les mots de ta liste, ils s'ajoutent tout seuls. Reclique sur le micro pour arrêter.", "info");
+
+            rec.onresult = (event) => {
+                for (let i = event.resultIndex; i < event.results.length; i++) {
+                    const phrase = event.results[i][0].transcript;
+                    phrase.toLowerCase().split(/[\s,.;:!?']+/).forEach(token => {
+                        const w = cleanWordInput(token);
+                        if (w && w.length >= 2 && !VOICE_STOPWORDS.has(w) && !appState.wordsList.some(x => x.toLowerCase() === w.toLowerCase())) {
+                            appState.wordsList.push(w);
+                        }
+                    });
+                }
+                renderEditableWordsList();
+            };
+            rec.onerror = (e) => {
+                if (e.error === "not-allowed") showToast("Autorise le micro dans ton navigateur pour dicter les mots.", "warning");
+                else if (e.error !== "no-speech" && e.error !== "aborted") showToast("La dictée vocale a été interrompue (" + e.error + ").", "warning");
+            };
+            rec.onend = () => {
+                voiceRecognitionActive = false;
+                if (btn) { btn.classList.remove("animate-pulse", "bg-rose-500"); btn.classList.add("bg-amber-400"); }
+            };
+            try { rec.start(); } catch (err) { voiceRecognitionActive = false; }
+        }
+
         window.addEventListener("DOMContentLoaded", () => {
             const cameraInput = document.getElementById("cameraInput");
             const galleryInput = document.getElementById("galleryInput");
@@ -2131,6 +2178,8 @@ function buildFallbackHint(word) {
             if (cameraInput) cameraInput.addEventListener("change", handleImageUpload);
             if (galleryInput) galleryInput.addEventListener("change", handleImageUpload);
             if (addWordForm) addWordForm.addEventListener("submit", addWordFromForm);
+            const voiceWordBtn = document.getElementById("voiceWordBtn");
+            if (voiceWordBtn) voiceWordBtn.addEventListener("click", startVoiceWordCapture);
 
             if ("speechSynthesis" in window) {
                 window.speechSynthesis.getVoices();
