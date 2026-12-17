@@ -638,7 +638,13 @@
         // =========================================================================
         // CONFIGURATION & CONSTANTES
         // =========================================================================
-        const apiKey = ""; // Injectée automatiquement par l'environnement d'exécution
+        const getApiKey = () => localStorage.getItem("orthomagique-api-key") || "";
+        function ensureApiKey() {
+            if (getApiKey()) return getApiKey();
+            const k = window.prompt("La lecture des mots nécessite une clé API Google AI Studio (gratuite sur aistudio.google.com).\nColle ta clé ci-dessous, elle sera mémorisée sur cet appareil :");
+            if (k && k.trim()) { localStorage.setItem("orthomagique-api-key", k.trim()); return k.trim(); }
+            throw new Error("Clé API manquante : impossible de lire la photo.");
+        }
         const GEMINI_VISION_MODEL = "gemini-2.5-flash";
         const GEMINI_TTS_MODEL = "gemini-2.5-flash-preview-tts";
 
@@ -1154,7 +1160,7 @@
         }
 
         async function extractWordsAndQuizFromImage(base64Data, mimeType) {
-            const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_VISION_MODEL}:generateContent?key=${apiKey}`;
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_VISION_MODEL}:generateContent?key=${ensureApiKey()}`;
 
             const payload = {
                 contents: [{
@@ -1207,7 +1213,7 @@
         }
 
         async function generateQuizItemsForWords(words) {
-            const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_VISION_MODEL}:generateContent?key=${apiKey}`;
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_VISION_MODEL}:generateContent?key=${ensureApiKey()}`;
 
             const payload = {
                 contents: [{
@@ -1626,7 +1632,7 @@
                 const timeoutId = window.setTimeout(() => controller.abort(), 14000);
 
                 try {
-                    const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_TTS_MODEL}:generateContent?key=${apiKey}`;
+                    const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_TTS_MODEL}:generateContent?key=${ensureApiKey()}`;
                     const payload = {
                         contents: [{
                             parts: [{
