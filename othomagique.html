@@ -1202,22 +1202,53 @@
             return canvas.toDataURL("image/png");
         }
 
+async function rotateDataUrl(dataUrl, degrees) {
+            const img = await new Promise((resolve, reject) => {
+                const el = new Image();
+                el.onload = () => resolve(el);
+                el.onerror = () => reject(new Error("Image illisible"));
+                el.src = dataUrl;
+            });
+            const rad = degrees * Math.PI / 180;
+            const w = degrees % 180 === 0 ? img.width : img.height;
+            const h = degrees % 180 === 0 ? img.height : img.width;
+            const canvas = document.createElement("canvas");
+            canvas.width = w; canvas.height = h;
+            const ctx = canvas.getContext("2d");
+            ctx.translate(w / 2, h / 2);
+            ctx.rotate(rad);
+            ctx.drawImage(img, -img.width / 2, -img.height / 2);
+            return canvas.toDataURL("image/png");
+        }
+
+        function parseOcrWords(rawText) {
+            return String(rawText || "")
+                .split(/[^A-Za-zÀ-ÿ'’\-]+/)
+                .map(w => w.trim().replace(/^[\'’\-]+|[\'’\-]+$/g, ""))
+                .filter(w => w.length >= 3 && /[A-Za-zÀ-ÿ]/.test(w));
+        }
+
 async function extractWordsAndQuizFromImage(base64Data, mimeType) {
             if (typeof Tesseract === "undefined") {
                 throw new Error("Lecteur photo indisponible : une connexion internet est nécessaire au premier usage.");
             }
-            const dataUrl = await preprocessImageForOcr(base64Data, mimeType);
-            const { data } = await Tesseract.recognize(dataUrl, "fra");
-            const raw = String(data.text || "")
-                .split(/[^A-Za-zÀ-ÿ'’\-]+/)
-                .map(w => w.trim().replace(/^[\'’\-]+|[\'’\-]+$/g, ""))
-                .filter(w => w.length >= 3 && /[A-Za-zÀ-ÿ]/.test(w));
-            const words = [];
-            for (const w of raw) {
-                const cleaned = cleanWordInput(w);
-                if (cleaned && !words.includes(cleaned)) words.push(cleaned);
+            const prepared = await preprocessImageForOcr(base64Data, mimeType);
+            let bestWords = [];
+            for (const degrees of [0, 90, 180, 270]) {
+                const src = degrees === 0 ? prepared : await rotateDataUrl(prepared, degrees);
+                let data;
+                try {
+                    ({ data } = await Tesseract.recognize(src, "fra"));
+                } catch (e) { continue; }
+                const words = [];
+                for (const w of parseOcrWords(data.text)) {
+                    const cleaned = cleanWordInput(w);
+                    if (cleaned && !words.includes(cleaned)) words.push(cleaned);
+                }
+                if (words.length > bestWords.length) bestWords = words;
+                if (bestWords.length >= 4) break; // orientation trouvée
             }
-            const limited = words.slice(0, 12);
+            const limited = bestWords.slice(0, 12);
             if (!limited.length) {
                 throw new Error("Aucun mot repéré : essaie une photo plus nette, de face, à la lumière du jour. Si la liste reste illisible, utilise « Saisir les mots à la main ».");
             }
