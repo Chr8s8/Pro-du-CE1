@@ -1244,35 +1244,42 @@ async function rotateDataUrl(dataUrl, degrees) {
 async function extractWordsAndQuizFromImage(base64Data, mimeType) {
             const payload = { contents: [{ role: "user", parts: [
                     {
-                        text: "Extrais tous les mots d'orthographe français lisibles sur cette image de liste scolaire. Pour chaque mot, rédige un indice simple et clair adapté à un enfant (sans donner le mot exact) et propose exactement 3 variantes d'orthographe trompeuses (fautes d'orthographe fréquentes : accents, lettres muettes, doubles consonnes, sons proches) différentes du mot correct."
+                        text: "Extrais tous les mots d'orthographe français lisibles sur cette image de liste scolaire. Pour chaque mot, rédige un indice simple et clair adapté à un enfant (sans donner le mot exact) et propose exactement 3 variantes d'orthographe trompeuses (fautes d'orthographe fréquentes : accents, lettres muettes, doubles consonnes, sons proches) différentes du mot correct. Réponds dans l'objet JSON prévu."
                     },
                     { inlineData: { mimeType, data: base64Data } }
                 ] }],
                 generationConfig: {
                     responseMimeType: "application/json",
-                    responseSchema: {
-                        type: "ARRAY",
-                        items: {
-                            type: "OBJECT",
-                            properties: {
-                                word: { type: "STRING" },
-                                hint: { type: "STRING" },
-                                distractors: {
-                                    type: "ARRAY",
-                                    items: { type: "STRING" }
+                   responseSchema: {
+                        type: "OBJECT",
+                        properties: {
+                            items: {
+                                type: "ARRAY",
+                                items: {
+                                    type: "OBJECT",
+                                    properties: {
+                                        word: { type: "STRING" },
+                                        hint: { type: "STRING" },
+                                        distractors: {
+                                            type: "ARRAY",
+                                            items: { type: "STRING" }
+                                        }
+                                    },
+                                    required: ["word", "hint", "distractors"]
                                 }
-                            },
-                            required: ["word", "hint", "distractors"]
-                        }
+                            }
+                        },
+                        required: ["items"]
                     }
                 }
             };
 
             try {
                 const url = geminiUrl(GEMINI_VISION_MODEL);
-                const data = await fetchWithRetry(url, payload);
+                const data = await fetchWithRetry(url, payload, 1);
                 const rawText = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts && data.candidates[0].content.parts[0] && data.candidates[0].content.parts[0].text) || "[]";
-                const parsed = JSON.parse(rawText);
+                let parsed = JSON.parse(rawText);
+                if (parsed && Array.isArray(parsed.items)) parsed = parsed.items;
                 const items = (Array.isArray(parsed) ? parsed : [])
                     .map(entry => {
                         const word = cleanWordInput(entry.word);
@@ -1283,9 +1290,11 @@ async function extractWordsAndQuizFromImage(base64Data, mimeType) {
                     })
                     .filter(Boolean);
                 if (items.length) return items;
+                console.warn("Lecture IA : aucun mot trouvé dans la réponse.");
             } catch (err) {
-                // Worker indisponible : repli sur la lecture locale (OCR)
+                console.error("Lecture IA de la photo échouée :", err);
             }
+            showToast("Lecture IA indisponible : essai avec la lecture locale (une minute environ)...", "info");
             return extractWordsLocalOcr(base64Data, mimeType);
         }
 
@@ -1321,31 +1330,38 @@ async function extractWordsAndQuizFromImage(base64Data, mimeType) {
                 const url = geminiUrl(GEMINI_VISION_MODEL);
                 const payload = { contents: [{ role: "user", parts: [
                     {
-                        text: `Voici une liste de mots d'orthographe en français : ${JSON.stringify(words || [])}. Pour chaque mot, rédige un indice court, clair et amusant adapté à un enfant (sans écrire le mot exact), et génère exactement 3 variantes d'orthographe trompeuses (fautes d'orthographe fréquentes : accents, lettres muettes, doubles consonnes ou sons proches) différentes du mot exact.`
+                        text: `Voici une liste de mots d'orthographe en français : ${JSON.stringify(words || [])}. Pour chaque mot, rédige un indice court, clair et amusant adapté à un enfant (sans écrire le mot exact), et génère exactement 3 variantes d'orthographe trompeuses (fautes d'orthographe fréquentes : accents, lettres muettes, doubles consonnes ou sons proches) différentes du mot exact. Réponds dans l'objet JSON prévu.`
                     }
                 ] }],
                 generationConfig: {
                     responseMimeType: "application/json",
-                    responseSchema: {
-                        type: "ARRAY",
-                        items: {
-                            type: "OBJECT",
-                            properties: {
-                                word: { type: "STRING" },
-                                hint: { type: "STRING" },
-                                distractors: {
-                                    type: "ARRAY",
-                                    items: { type: "STRING" }
+                   responseSchema: {
+                        type: "OBJECT",
+                        properties: {
+                            items: {
+                                type: "ARRAY",
+                                items: {
+                                    type: "OBJECT",
+                                    properties: {
+                                        word: { type: "STRING" },
+                                        hint: { type: "STRING" },
+                                        distractors: {
+                                            type: "ARRAY",
+                                            items: { type: "STRING" }
+                                        }
+                                    },
+                                    required: ["word", "hint", "distractors"]
                                 }
-                            },
-                            required: ["word", "hint", "distractors"]
-                        }
+                            }
+                        },
+                        required: ["items"]
                     }
                 }
             };
-                const data = await fetchWithRetry(url, payload);
+                const data = await fetchWithRetry(url, payload, 1);
                 const rawText = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts && data.candidates[0].content.parts[0] && data.candidates[0].content.parts[0].text) || "[]";
-                const parsed = JSON.parse(rawText);
+                let parsed = JSON.parse(rawText);
+                if (parsed && Array.isArray(parsed.items)) parsed = parsed.items;
                 const items = (Array.isArray(parsed) ? parsed : [])
                     .map(entry => {
                         const word = cleanWordInput(entry.word);
@@ -1356,8 +1372,9 @@ async function extractWordsAndQuizFromImage(base64Data, mimeType) {
                     })
                     .filter(Boolean);
                 if (items.length) return items;
+                console.warn("Quiz IA : aucun item trouvé dans la réponse.");
             } catch (err) {
-                // Repli local sans IA
+                console.error("Génération du quiz IA échouée :", err);
             }
             return buildLocalQuizItems(words || []);
         }
