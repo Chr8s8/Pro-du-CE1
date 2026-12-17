@@ -205,6 +205,11 @@
                     </div>
                 </div>
 
+                <!-- Listes enregistrées -->
+                <div id="savedListsContainer" class="hidden w-full flex-col items-center gap-3 mb-4">
+                    <h3 class="text-sm font-extrabold uppercase tracking-wider text-slate-400">Tes listes enregistrées</h3>
+                    <div id="savedListsChips" class="flex flex-wrap gap-2 justify-center"></div>
+                </div>
                 <!-- Saisie manuelle & Liste d'exemple -->
                 <div class="flex flex-col sm:flex-row items-center justify-center gap-3">
                     <button type="button" id="manualEntryBtn" data-action="open-manual"
@@ -901,6 +906,7 @@
                 appState.wordsList = [];
             }
             renderEditableWordsList();
+            renderSavedLists();
             switchStep("stepReview");
             scheduleTimeout(() => {
                 const input = document.getElementById("newWordInput");
@@ -1332,6 +1338,7 @@ function buildFallbackHint(word) {
         // ÉTAPE 3 : QCM INTERACTIF AVEC RÉPÉTITION ESPACÉE
         // =========================================================================
         async function prepareAndStartQuiz(onlyMistakes = false) {
+            saveCurrentList();
             if (isDebouncedAction()) return;
             hideToast();
 
@@ -2061,6 +2068,11 @@ function buildFallbackHint(word) {
                 case "close-toast":
                     hideToast();
                     break;
+                case "load-saved-list": {
+                    const title = actionEl.getAttribute("data-title") || "";
+                    if (!isDebouncedAction()) loadSavedListByTitle(title);
+                    break;
+                }
                 case "open-manual":
                     if (!isDebouncedAction()) openManualEntry();
                     break;
@@ -2127,6 +2139,51 @@ function buildFallbackHint(word) {
                     break;
             }
         });
+
+        const SAVED_LISTS_KEY = "orthomagique-saved-lists";
+
+        function loadSavedLists() {
+            try { return JSON.parse(localStorage.getItem(SAVED_LISTS_KEY)) || []; } catch (e) { return []; }
+        }
+
+        function saveSavedLists(lists) {
+            try { localStorage.setItem(SAVED_LISTS_KEY, JSON.stringify(lists.slice(0, 30))); } catch (e) {}
+        }
+
+        function saveCurrentList() {
+            const words = (appState.wordsList || []).slice();
+            if (!words.length) return;
+            const title = words[0]; // le titre de la liste est le premier mot
+            const lists = loadSavedLists().filter(l => (l.title || "").toLowerCase() !== title.toLowerCase());
+            lists.unshift({ title: title, words: words, date: new Date().toISOString().slice(0, 10) });
+            saveSavedLists(lists);
+            renderSavedLists();
+        }
+
+        function renderSavedLists() {
+            const container = document.getElementById("savedListsContainer");
+            const chips = document.getElementById("savedListsChips");
+            if (!container || !chips) return;
+            const lists = loadSavedLists();
+            if (!lists.length) { container.classList.add("hidden"); return; }
+            container.classList.remove("hidden");
+            container.style.display = "flex";
+            chips.innerHTML = lists.map(l =>
+                '<button type="button" data-action="load-saved-list" data-title="' + escapeHtml(l.title || "") + '"' +
+                ' class="px-4 py-2.5 rounded-2xl bg-violet-50 hover:bg-violet-100 text-violet-800 border-2 border-violet-200 font-bold text-sm transition-colors">' +
+                escapeHtml(l.title || "") + ' <span class="text-xs font-normal text-violet-400">' + (l.words || []).length + ' mots</span></button>'
+            ).join("");
+        }
+
+        function loadSavedListByTitle(title) {
+            const list = loadSavedLists().find(l => (l.title || "") === title);
+            if (!list || !(list.words || []).length) { showToast("Cette liste est introuvable.", "warning"); return; }
+            appState.wordsList = list.words.slice();
+            editingWordIndex = null;
+            openManualEntry();
+            renderEditableWordsList();
+            showToast("Liste « " + list.title + " » chargée : ajoute ou retire des mots si besoin !", "info");
+        }
 
         let voiceRecognitionActive = false;
         const VOICE_STOPWORDS = new Set(["le", "la", "les", "un", "une", "du", "de", "des", "a", "à", "au", "aux", "et", "son", "sa", "ses", "mon", "ma", "ton", "ta", "nos", "vos", "ce", "cet", "cette"]);
