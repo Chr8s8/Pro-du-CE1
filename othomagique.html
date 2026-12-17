@@ -934,12 +934,12 @@
                 const { base64Data, mimeType, dataUrl } = await readFileAsBase64(file);
                 if (previewImg) previewImg.src = dataUrl;
                 if (loadingTitle) loadingTitle.textContent = "Lecture de la photo en cours...";
-                if (loadingSubtitle) loadingSubtitle.textContent = "L'IA repère les mots d'orthographe et prépare les indices.";
+                if (loadingSubtitle) loadingSubtitle.textContent = "La lecture automatique repère les mots d'orthographe et prépare les indices.";
                 if (loadingCard) loadingCard.classList.remove("hidden");
 
                 const extractedItems = await extractWordsAndQuizFromImage(base64Data, mimeType);
                 if (!extractedItems || extractedItems.length === 0) {
-                    throw new Error("Aucun mot lisible n'a été trouvé sur cette photo.");
+                    throw new Error("Aucun mot trouvé : si la liste est écrite à la main, utilise « Saisir les mots à la main ».");
                 }
 
                 appState.wordsList = extractedItems.map(item => item.word);
@@ -1169,17 +1169,39 @@
             }
         }
 
-        async function extractWordsAndQuizFromImage(base64Data, mimeType) {
+        async function preprocessImageForOcr(base64Data, mimeType) {
+            const img = await new Promise((resolve, reject) => {
+                const el = new Image();
+                el.onload = () => resolve(el);
+                el.onerror = () => reject(new Error("Image illisible"));
+                el.src = "data:" + mimeType + ";base64," + base64Data;
+            });
+            const scale = Math.min(3, Math.max(1, 1600 / Math.max(img.width, img.height)));
+            const w = Math.round(img.width * scale), h = Math.round(img.height * scale);
+            const canvas = document.createElement("canvas");
+            canvas.width = w; canvas.height = h;
+            const ctx = canvas.getContext("2d");
+            ctx.drawImage(img, 0, 0, w, h);
+            const d = ctx.getImageData(0, 0, w, h);
+            const px = d.data;
+            for (let i = 0; i < px.length; i += 4) {
+                const gray = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+                const boost = Math.max(0, Math.min(255, (gray - 128) * 1.35 + 128));
+                px[i] = px[i + 1] = px[i + 2] = boost;
+            }
+            ctx.putImageData(d, 0, 0);
+            return canvas.toDataURL("image/png");
+        }
+
+async function extractWordsAndQuizFromImage(base64Data, mimeType) {
             if (typeof Tesseract === "undefined") {
                 throw new Error("Lecteur photo indisponible : une connexion internet est nécessaire au premier usage.");
             }
-            const { data } = await Tesseract.recognize(
-                "data:" + mimeType + ";base64," + base64Data,
-                "fra"
-            );
+            const dataUrl = await preprocessImageForOcr(base64Data, mimeType);
+            const { data } = await Tesseract.recognize(dataUrl, "fra");
             const raw = String(data.text || "")
                 .split(/[^A-Za-zÀ-ÿ'’\-]+/)
-                .map(w => w.trim().replace(/^['’\-]+|['’\-]+$/g, ""))
+                .map(w => w.trim().replace(/^[\'’\-]+|[\'’\-]+$/g, ""))
                 .filter(w => w.length >= 3 && /[A-Za-zÀ-ÿ]/.test(w));
             const words = [];
             for (const w of raw) {
@@ -1187,7 +1209,9 @@
                 if (cleaned && !words.includes(cleaned)) words.push(cleaned);
             }
             const limited = words.slice(0, 12);
-            if (!limited.length) throw new Error("Aucun mot lisible sur la photo. Essaie une photo plus nette ou tape la liste à la main.");
+            if (!limited.length) {
+                throw new Error("La photo semble écrite à la main : la lecture automatique lit très bien le texte imprimé, mais difficilement l'écriture cursive. Utilise le bouton « Saisir les mots à la main », ou photographie une liste imprimée.");
+            }
             return buildLocalQuizItems(limited);
         }
 
