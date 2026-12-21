@@ -108,7 +108,9 @@ const AVATARS = ["🦖", "🦕", "🐲", "🦎", "🦊", "🐼", "🦄", "🐢",
 const EMOJIS = ["🍎", "⭐", "🐟", "🎈", "🍪", "🚗", "🌸", "🦋", "⚽", "🍌"];
 const TABLES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const DEFAULT_NAME = "Maxime";
-const STORAGE_KEY = "appli-ce1-users";
+const STORAGE_KEY = "appli-ce1-users"; // ancienne clé, conservée pour la migration
+const DB_KEY = "appli-ce1-db";
+const DB_VERSION = 1;
 
 const ORTHO_SETS = [
   { id: "son-e", titre: "Le son [é] : é, er, ez", color: "#f59e0b", qs: [
@@ -181,6 +183,7 @@ function createInitialState() {
     // orthographe
     orthoSet: null,
     orthoQuiz: null,        // { i, score, done, picked, qs }
+    parentNotice: null,     // { type: "ok" | "error", text: "..." }
     // effets à déclencher après render (file d'effets)
     effects: [],            // ex: [{ type: "focus", id: "name-input" }]
   };
@@ -193,7 +196,7 @@ function createInitialState() {
 
 // --- Navigation ---
 function reducerNavigate(state, screen) {
-  return { ...state, screen };
+  return { ...state, screen, parentNotice: null };
 }
 
 // --- Login / Users ---
@@ -310,27 +313,35 @@ function reducerAnswerQuiz(state, choice) {
   return { ...state, quiz: newQuiz, users, effects };
 }
 
-function reducerNextQuiz(state) {
+function reducerNextQuiz(state, payload, context) {
   const quiz = state.quiz;
   if (!quiz) return state;
   const nextI = quiz.i + 1;
   const done = nextI >= 10;
   let users = state.users;
   const effects = [...state.effects];
+  const playedAt = context && context.now ? context.now : "";
 
-  // Sauvegarde du score de fin de quiz (side effect sorti de la vue !)
+  // Sauvegarde du score, du nombre d'essais et de la date de fin de quiz
   if (done) {
-    const prev = (users[state.current]?.mult || {})[quiz.t];
-    const prevScore = prev?.score ?? -1;
-    const bestScore = Math.max(prevScore, quiz.score);
-    users = {
-      ...users,
-      [state.current]: {
-        ...users[state.current],
-        mult: { ...users[state.current].mult, [quiz.t]: { score: bestScore } },
-      },
-    };
-    effects.push({ type: "saveUsers", users });
+    const user = users[state.current];
+    if (user) {
+      const prev = (user.mult || {})[quiz.t] || {};
+      const prevScore = typeof prev.score === "number" ? prev.score : -1;
+      const bestScore = Math.max(prevScore, quiz.score);
+      const attempts = (prev.attempts || 0) + 1;
+      users = {
+        ...users,
+        [state.current]: {
+          ...user,
+          mult: {
+            ...user.mult,
+            [quiz.t]: { score: bestScore, attempts, lastPlayedAt: playedAt },
+          },
+        },
+      };
+      effects.push({ type: "saveUsers", users });
+    }
   }
 
   return {
@@ -377,7 +388,7 @@ function reducerAnswerOrtho(state, choice) {
   };
 }
 
-function reducerNextOrtho(state) {
+function reducerNextOrtho(state, payload, context) {
   const quiz = state.orthoQuiz;
   const set = state.orthoSet;
   if (!quiz || !set) return state;
@@ -385,15 +396,24 @@ function reducerNextOrtho(state) {
   const done = nextI >= quiz.qs.length;
   let users = state.users;
   const effects = [...state.effects];
+  const playedAt = context && context.now ? context.now : "";
 
-  // Sauvegarde de fin de quiz ortho (sortie de la vue !)
+  // Sauvegarde de fin de liste : étoiles, meilleur score, essais et statut
   if (done) {
     const n = quiz.qs.length;
-    const gained = quiz.score >= n - 1 ? 1 : quiz.score >= Math.ceil(n / 2) ? 1 : 0;
-    if (gained) {
-      const user = users[state.current];
-      const rec = (user.ortho || {})[set.id] || { stars: 0 };
-      const newRec = { stars: Math.min(3, rec.stars + gained) };
+    const user = users[state.current];
+    if (user) {
+      const prevRec = (user.ortho || {})[set.id] || {};
+      const gained = quiz.score >= n - 1 ? 1 : quiz.score >= Math.ceil(n / 2) ? 1 : 0;
+      const attempts = (prevRec.attempts || 0) + 1;
+      const prevBest = typeof prevRec.bestScore === "number" ? prevRec.bestScore : -1;
+      const newRec = {
+        stars: Math.min(3, (prevRec.stars || 0) + gained),
+        bestScore: Math.max(prevBest, quiz.score),
+        attempts,
+        completed: true,
+        lastPlayedAt: playedAt,
+      };
       users = {
         ...users,
         [state.current]: {
@@ -491,6 +511,7 @@ function viewLogin(state) {
           <button class="big" data-action="CREATE_USER" data-payload="__NAME_INPUT__">C'est parti ! 🚀</button>
         </div>
       </div>
+      <button class="ghost" data-action="NAVIGATE" data-payload="parent">👨‍👩‍👧 Espace parent</button>
     </div>`;
 }
 
@@ -722,9 +743,53 @@ function viewOrthoQuiz(state) {
     </div>`;
 }
 
+// --- Espace parent (→ <ParentScreen>) ---
+function viewParent(state) {
+  const names = Object.keys(state.users);
+  const childrenHtml = names.length ? names.map((name) => {
+    const u = state.users[name];
+    const multRows = TABLES.filter((t) => u.mult && u.mult[t]).map((t) => {
+      const r = u.mult[t];
+      const attempts = r.attempts ? ", " + r.attempts + " essai(s)" : "";
+      return "<li>Table de " + t + " : meilleur score " + (r.score || 0) + "/10" + attempts + "</li>";
+    }).join("");
+    const orthoRows = ORTHO_SETS.filter((s) => u.ortho && u.ortho[s.id]).map((s) => {
+      const r = u.ortho[s.id];
+      const best = typeof r.bestScore === "number" ? ", meilleur score " + r.bestScore + "/" + s.qs.length : "";
+      const attempts = r.attempts ? ", " + r.attempts + " essai(s)" : "";
+      const status = r.completed ? ", liste faite" : "";
+      return "<li>" + esc(s.titre) + " : " + (r.stars || 0) + " ⭐" + best + attempts + status + "</li>";
+    }).join("");
+    const activity = multRows || orthoRows
+      ? "<ul style=\"text-align:left;margin:8px 0 0;padding-left:20px\">" + multRows + orthoRows + "</ul>"
+      : "<p class=\"muted\">Pas encore d'activité.</p>";
+    return "<div class=\"card col\" style=\"border:2px solid #e5e7eb\">" +
+      "<div class=\"topbar\"><strong>" + (u.avatar || "🦖") + " " + esc(cap(name)) + "</strong>" +
+      "<span class=\"stars\">" + (u.stars || 0) + " ⭐</span></div>" + activity + "</div>";
+  }).join("") : "<p class=\"muted\">Aucun enfant enregistré sur cet appareil.</p>";
+
+  const notice = state.parentNotice
+    ? "<p class=\"feedback " + (state.parentNotice.type === "error" ? "ko" : "ok") + "\">" + esc(state.parentNotice.text) + "</p>"
+    : "";
+
+  return "<div class=\"col\">" +
+    "<div class=\"card col\">" +
+    "<h1>👨‍👩‍👧 Espace parent</h1>" +
+    "<p class=\"muted\">Les données sont enregistrées uniquement sur cet appareil.<br/>Pensez à exporter une sauvegarde régulièrement.</p>" +
+    notice +
+    "<button class=\"big\" data-action=\"EXPORT_DB\">⬇️ Exporter la sauvegarde</button>" +
+    "<button class=\"ghost\" data-action=\"IMPORT_DB\">⬆️ Importer une sauvegarde</button>" +
+    "<input type=\"file\" id=\"import-file\" accept=\"application/json,.json\" class=\"hidden\" />" +
+    "<button class=\"ghost\" data-action=\"RESET_DB\" style=\"color:#dc2626\">🗑️ Effacer toutes les données</button>" +
+    "</div>" + childrenHtml +
+    "<button class=\"ghost\" data-action=\"NAVIGATE\" data-payload=\"login\">⬅️ Retour</button>" +
+    "</div>";
+}
+
 // --- Registry des vues (→ routage React) ---
 const VIEWS = {
   login: viewLogin,
+  parent: viewParent,
   home: viewHome,
   mult: viewMult,
   entrainer: viewMult,
@@ -742,7 +807,7 @@ function runEffects(effects) {
   for (const fx of effects) {
     switch (fx.type) {
       case "saveUsers":
-        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(fx.users)); } catch (e) {}
+        saveDatabase(fx.users);
         break;
       case "buzz":
         try { if (navigator.vibrate) navigator.vibrate(fx.pattern); } catch (e) {}
@@ -760,12 +825,125 @@ function runEffects(effects) {
 // ============================================================
 let state = createInitialState();
 
+// Validation et normalisation d'une sauvegarde
+function normalizeDatabase(data) {
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    throw new Error("Format invalide");
+  }
+  if (data.version !== DB_VERSION || !data.users || typeof data.users !== "object" || Array.isArray(data.users)) {
+    throw new Error("Version ou structure non reconnue");
+  }
+  const users = {};
+  for (const name of Object.keys(data.users)) {
+    if (name === "__proto__" || name === "constructor" || name === "prototype") continue;
+    const u = data.users[name];
+    if (!u || typeof u !== "object" || Array.isArray(u)) continue;
+    users[name] = {
+      ...u,
+      avatar: typeof u.avatar === "string" ? u.avatar : "🦖",
+      stars: Number.isFinite(u.stars) ? u.stars : 0,
+      mult: u.mult && typeof u.mult === "object" ? u.mult : {},
+      ortho: u.ortho && typeof u.ortho === "object" ? u.ortho : {},
+    };
+  }
+  return { version: DB_VERSION, users };
+}
+
+function saveDatabase(users) {
+  try {
+    localStorage.setItem(DB_KEY, JSON.stringify({ version: DB_VERSION, users }));
+  } catch (e) {}
+}
+
+function loadDatabase() {
+  try {
+    const raw = localStorage.getItem(DB_KEY);
+    if (raw) return normalizeDatabase(JSON.parse(raw));
+  } catch (e) {}
+
+  // Migration automatique de l'ancienne clé, sans la supprimer
+  try {
+    const legacy = localStorage.getItem(STORAGE_KEY);
+    if (legacy) {
+      const users = JSON.parse(legacy);
+      if (users && typeof users === "object" && !Array.isArray(users)) {
+        const db = normalizeDatabase({ version: DB_VERSION, users });
+        saveDatabase(db.users);
+        return db;
+      }
+    }
+  } catch (e) {}
+  return { version: DB_VERSION, users: {} };
+}
+
 // Chargement initial des users (→ useEffect au mount en React)
 function initState() {
+  const db = loadDatabase();
+  state = { ...state, users: db.users };
+}
+
+function setParentNotice(type, text) {
+  state = { ...state, screen: "parent", parentNotice: { type, text } };
+  render();
+}
+
+function exportDatabase() {
+  const payload = {
+    app: "pro-du-ce1",
+    version: DB_VERSION,
+    exportedAt: new Date().toISOString(),
+    users: state.users,
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "pro-du-ce1-sauvegarde-" + new Date().toISOString().slice(0, 10) + ".json";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  setParentNotice("ok", "Sauvegarde exportée.");
+}
+
+function importDatabaseFile(file) {
+  if (!window.confirm("Importer cette sauvegarde remplacera les données actuelles. Continuer ?")) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const db = normalizeDatabase(JSON.parse(String(reader.result || "")));
+      saveDatabase(db.users);
+      state = {
+        ...createInitialState(),
+        users: db.users,
+        screen: "parent",
+        parentNotice: { type: "ok", text: "Sauvegarde importée avec succès." },
+      };
+    } catch (e) {
+      state = {
+        ...state,
+        screen: "parent",
+        parentNotice: { type: "error", text: "Import impossible : fichier invalide ou version non reconnue." },
+      };
+    }
+    render();
+  };
+  reader.onerror = () => setParentNotice("error", "Import impossible : lecture du fichier échouée.");
+  reader.readAsText(file);
+}
+
+function resetDatabase() {
+  if (!window.confirm("Effacer définitivement tous les enfants et toute la progression sur cet appareil ?")) return;
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    if (saved) state = { ...state, users: saved };
+    localStorage.removeItem(DB_KEY);
+    localStorage.removeItem(STORAGE_KEY);
   } catch (e) {}
+  state = {
+    ...createInitialState(),
+    screen: "parent",
+    parentNotice: { type: "ok", text: "Toutes les données ont été effacées." },
+  };
+  render();
 }
 
 function dispatch(actionType, payload) {
@@ -778,10 +956,10 @@ function dispatch(actionType, payload) {
     actualPayload = document.getElementById("name-input")?.value || DEFAULT_NAME;
   }
 
-  const newState = reducer(state, actualPayload);
+  const newState = reducer(state, actualPayload, { now: new Date().toISOString() });
 
   // Garde-fou : si pas d'utilisateur connecté, retour au login
-  if (newState.screen !== "login" && !newState.users[newState.current]) {
+  if (newState.screen !== "login" && newState.screen !== "parent" && !newState.users[newState.current]) {
     newState.screen = "login";
   }
 
@@ -815,7 +993,29 @@ document.addEventListener("click", (e) => {
     window.open(payload, "_blank");
     return;
   }
+  if (action === "EXPORT_DB") {
+    exportDatabase();
+    return;
+  }
+  if (action === "IMPORT_DB") {
+    const input = document.getElementById("import-file");
+    if (input) {
+      input.value = "";
+      input.click();
+    }
+    return;
+  }
+  if (action === "RESET_DB") {
+    resetDatabase();
+    return;
+  }
   dispatch(action, payload);
+});
+
+document.addEventListener("change", (e) => {
+  if (e.target && e.target.id === "import-file" && e.target.files && e.target.files[0]) {
+    importDatabaseFile(e.target.files[0]);
+  }
 });
 
 document.addEventListener("input", (e) => {
