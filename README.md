@@ -5,7 +5,7 @@ Appli éducative pour enfants de CE1 : **multiplications**, **orthographe** et *
 ## Contenu
 - 🔐 Écran de connexion multi-utilisateurs (prénom pré-rempli « Maxime », avatars dont des dinosaures 🦖)
 - ✖️ **Multiplications** : mode Découverte (groupes d'objets) et Entraînement (quiz, tables de 1 à 10, médailles)
-- 🪄 **Orthographe** : 5 séries d'exercices CE1 (son [é], mots invariables, homophones, son [o], syllabes)
+- 🪄 **Orthographe** : 5 séries d'exercices CE1 (son [é], mots invariables, homophones, son [o], syllabes), avec 230 questions et des quiz de 5 questions tirées au hasard
 - 🧙 **Dictée magique** : l'appli d'origine, ouverte dans un nouvel onglet (fichier 'othomagique.html')
 - ⭐ Étoiles et progrès sauvegardés par enfant dans le navigateur (localStorage)
 - 📱 Interface adaptée aux mobiles et tablettes
