@@ -167,6 +167,45 @@ const esc = (s) =>
   String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
+// Félicitations communes à tous les modes. {name} est remplacé par le prénom.
+const PRAISE_MESSAGES = [
+  "Bravo {name} ! Tu as bien travaillé ! 👏",
+  "Super {name} ! Tu as trouvé la bonne réponse ! ⭐",
+  "Génial {name} ! Continue comme ça ! 🚀",
+  "Bien joué {name} ! Ton œil est affûté ! ✨",
+  "Tu es un vrai génie, {name} ! 🧠✨",
+  "Tu es vraiment bon, {name} ! 🏆",
+  "Tu as bien appris, {name} ! 🌟",
+  "Excellent travail, {name} ! 💡",
+  "Magnifique {name} ! Quel sans-faute ! 💯",
+  "Tu gères, {name} ! 😎",
+  "Formidable {name} ! Tu progresses à vue d’œil ! 📈🌈",
+  "Chapeau l’artiste, {name} ! 🎨",
+  "Waouh {name} ! Impressionnant, tu assures ! 🙌",
+  "Parfait {name} ! Tu es sur la bonne voie ! 🏅",
+  "Tu sais t’appliquer, {name} ! ✍️🌟",
+  "Tu as dompté l’exercice, {name} ! 🦁",
+  "Cet exercice n’a plus de secret pour toi, {name} ! 🔓",
+  "Papa et maman sont fiers de toi, {name} ! 💖",
+  "Maman est fière de toi, {name} ! 💗",
+  "Papa est fier de toi, {name} ! 💙",
+  "Ta maîtresse est fière de toi, {name} ! 🍎",
+  "Ta famille est fière de toi, {name} ! 🏡❤️",
+  "Ce soir, papa et maman vont voir tes progrès, {name} ! 😊"
+];
+
+let lastPraiseText = "";
+function pickPraise(name) {
+  const displayName = name ? cap(name) : "champion";
+  let text = "";
+  for (let attempt = 0; attempt < 8; attempt++) {
+    text = PRAISE_MESSAGES[rand(0, PRAISE_MESSAGES.length - 1)];
+    if (text !== lastPraiseText || PRAISE_MESSAGES.length === 1) break;
+  }
+  lastPraiseText = text;
+  return text.split("{name}").join(displayName);
+}
+
 // ============================================================
 // COUCHE 3 : ÉTAT INITIAL (→ useState initial en React)
 // ============================================================
@@ -185,6 +224,7 @@ function createInitialState() {
     orthoSet: null,
     orthoQuiz: null,        // { i, score, done, picked, qs }
     parentNotice: null,     // { type: "ok" | "error", text: "..." }
+    praise: "",            // dernier compliment choisi dans dispatch
     // effets à déclencher après render (file d'effets)
     effects: [],            // ex: [{ type: "focus", id: "name-input" }]
   };
@@ -219,7 +259,7 @@ function getRecentPlayers(users, limit) {
 
 // --- Navigation ---
 function reducerNavigate(state, screen) {
-  return { ...state, screen, parentNotice: null };
+  return { ...state, screen, parentNotice: null, praise: "" };
 }
 
 // --- Login / Users ---
@@ -294,6 +334,7 @@ function reducerStartDec(state) {
     ...state,
     dec: { t, m, e, shown: 1, answer: null },
     screen: "decouvrir",
+    praise: "",
   };
 }
 
@@ -303,13 +344,14 @@ function reducerDecMore(state) {
   return { ...state, dec: { ...state.dec, shown } };
 }
 
-function reducerDecReveal(state) {
+function reducerDecReveal(state, payload, context) {
   if (!state.dec) return state;
   const users = addStarsToUsers(state.users, state.current, 1);
   return {
     ...state,
     users,
     dec: { ...state.dec, answer: true },
+    praise: context && context.praise ? context.praise : "",
     effects: [
       ...state.effects,
       { type: "saveUsers", users },
@@ -336,10 +378,11 @@ function reducerStartQuiz(state, t) {
     ...state,
     quiz: { t, qs, i: 0, score: 0, done: false, picked: null },
     screen: "quiz",
+    praise: "",
   };
 }
 
-function reducerAnswerQuiz(state, choice) {
+function reducerAnswerQuiz(state, choice, context) {
   const quiz = state.quiz;
   if (!quiz || quiz.picked !== null) return state;
   const q = quiz.qs[quiz.i];
@@ -357,7 +400,13 @@ function reducerAnswerQuiz(state, choice) {
   } else {
     effects.push({ type: "buzz", pattern: [60, 40, 60] });
   }
-  return { ...state, quiz: newQuiz, users, effects };
+  return {
+    ...state,
+    quiz: newQuiz,
+    users,
+    effects,
+    praise: correct && context && context.praise ? context.praise : "",
+  };
 }
 
 function reducerNextQuiz(state, payload, context) {
@@ -395,6 +444,7 @@ function reducerNextQuiz(state, payload, context) {
     ...state,
     users,
     quiz: { ...quiz, picked: null, i: nextI, done },
+    praise: done && quiz.score >= 6 && context && context.praise ? context.praise : "",
     effects,
   };
 }
@@ -413,10 +463,11 @@ function reducerStartOrtho(state, setId) {
     orthoSet: set,
     orthoQuiz: { i: 0, score: 0, done: false, picked: null, qs },
     screen: "ortho-quiz",
+    praise: "",
   };
 }
 
-function reducerAnswerOrtho(state, choice) {
+function reducerAnswerOrtho(state, choice, context) {
   const quiz = state.orthoQuiz;
   if (!quiz || quiz.picked !== null) return state;
   const q = quiz.qs[quiz.i];
@@ -431,6 +482,7 @@ function reducerAnswerOrtho(state, choice) {
       picked: choice,
       score: correct ? quiz.score + 1 : quiz.score,
     },
+    praise: correct && context && context.praise ? context.praise : "",
     effects,
   };
 }
@@ -477,6 +529,7 @@ function reducerNextOrtho(state, payload, context) {
     ...state,
     users,
     orthoQuiz: { ...quiz, picked: null, i: nextI, done },
+    praise: done && quiz.score >= Math.ceil(quiz.qs.length / 2) && context && context.praise ? context.praise : "",
     effects,
   };
 }
@@ -635,7 +688,7 @@ function viewDecouvrir(state) {
              <button class="big" data-action="DEC_REVEAL">Que voit-on ? 🤔</button>
            </div>`
         : `<p class="center" style="font-size:1.4rem">
-             ${t} × ${m} = <strong>${t * m}</strong>
+             ${t} × ${m} = <strong>${t * m}</strong>${state.praise ? `<span class="ok" style="display:block;font-size:1rem;margin-top:10px">✅ ${esc(state.praise)}</span>` : ""}
            </p>
            <div class="row">
              <button class="ghost" data-action="START_DEC">🔁 Autre multiplication</button>
@@ -654,8 +707,7 @@ function viewQuiz(state) {
       <div class="card col center">
         <h1>${score === 10 ? "🥇" : score >= 8 ? "🥈" : score >= 6 ? "🥉" : "💪"}</h1>
         <p style="font-size:1.3rem">Table de ${t} : <strong>${score}/10</strong></p>
-        ${score === 10 ? `<p class="feedback ok">Tu maîtrises cette table, ${esc(currentName)} ! 🥇</p>` : ""}
-        ${score >= 8 && score < 10 ? `<p class="feedback ok">Super ${esc(currentName)} ! Presque parfait ! 🌟</p>` : ""}
+        ${score >= 6 && state.praise ? `<p class="feedback ok">✅ ${esc(state.praise)}</p>` : ""}
         ${score < 6 ? `<p class="feedback ko">Continue à t'entraîner, tu vas y arriver ! 💪</p>` : ""}
         <div class="row">
           <button class="big" data-action="START_QUIZ" data-payload="${t}">🔁 Rejouer</button>
@@ -690,7 +742,7 @@ function viewQuiz(state) {
       ${picked !== null
         ? `<p class="feedback ${picked === q.rep ? "ok" : "ko"}">
              ${picked === q.rep
-               ? `✅ Super ${esc(currentName)} ! +1 ⭐`
+               ? `✅ ${esc(state.praise)} +1 ⭐`
                : `❌ La bonne réponse était ${q.rep}`}
            </p>
            <div class="center"><button class="big" data-action="NEXT_QUIZ">Suivant ➡️</button></div>`
@@ -745,8 +797,7 @@ function viewOrthoQuiz(state) {
       <div class="card col center">
         <h1>${quiz.score === n ? "🏆" : quiz.score >= n - 1 ? "🌟" : "💪"}</h1>
         <p style="font-size:1.3rem">${set.titre} : <strong>${quiz.score}/${n}</strong></p>
-        ${quiz.score === n ? `<p class="feedback ok">Magique, ${esc(currentName)} ! Tu es un vrai magicien des mots ! 🪄</p>` : ""}
-        ${quiz.score < n && quiz.score >= n - 2 ? `<p class="feedback ok">Presque parfait, ${esc(currentName)} !</p>` : ""}
+        ${quiz.score >= Math.ceil(n / 2) && state.praise ? `<p class="feedback ok">✅ ${esc(state.praise)}</p>` : ""}
         ${quiz.score < n - 2 ? `<p class="feedback ko">Reviens t'entraîner, le sort n'est pas encore maîtrisé !</p>` : ""}
         <div class="row">
           <button class="big" data-action="START_ORTHO" data-payload="${set.id}">🔁 Rejouer</button>
@@ -781,7 +832,7 @@ function viewOrthoQuiz(state) {
       ${quiz.picked !== null
         ? `<p class="feedback ${quiz.picked === good ? "ok" : "ko"}">
              ${quiz.picked === good
-               ? `✅ Bravo ${esc(currentName)} !`
+               ? `✅ ${esc(state.praise)}`
                : `❌ La bonne réponse était « ${esc(good)} »`}
            </p>
            <div class="center"><button class="big" data-action="NEXT_ORTHO">Suivant ➡️</button></div>`
@@ -1016,7 +1067,13 @@ function dispatch(actionType, payload, shouldRender = true) {
     actualPayload = document.getElementById("name-input")?.value || DEFAULT_NAME;
   }
 
-  const newState = reducer(state, actualPayload, { now: new Date().toISOString() });
+  const context = {
+    now: new Date().toISOString(),
+    praise: ["DEC_REVEAL", "ANSWER_QUIZ", "NEXT_QUIZ", "ANSWER_ORTHO", "NEXT_ORTHO"].includes(actionType)
+      ? pickPraise(state.current)
+      : "",
+  };
+  const newState = reducer(state, actualPayload, context);
 
   // Garde-fou : si pas d'utilisateur connecté, retour au login
   if (newState.screen !== "login" && newState.screen !== "parent" && !newState.users[newState.current]) {
