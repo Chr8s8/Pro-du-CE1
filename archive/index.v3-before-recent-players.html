@@ -1,0 +1,1034 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Pro du CE1 : Multiplications + Orthographe</title>
+<style>
+  :root {
+    font-family: "Comic Sans MS", "Segoe UI", system-ui, sans-serif;
+    color: #1f2937;
+    background: linear-gradient(160deg, #eef6ff 0%, #fef6e9 100%);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; min-height: 100vh; }
+  main { max-width: 720px; margin: 0 auto; padding: 16px; }
+  .card {
+    background: #fff; border-radius: 20px; padding: 20px;
+    box-shadow: 0 4px 14px rgba(30, 64, 175, .12);
+  }
+  h1 { font-size: 1.5rem; text-align: center; color: #1d4ed8; margin: 8px 0 4px; }
+  h2 { font-size: 1.15rem; color: #b45309; margin: 0 0 12px; }
+  .center { text-align: center; }
+  .muted { color: #6b7280; font-size: .9rem; text-align: center; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+  .col { display: flex; flex-direction: column; gap: 10px; }
+  button {
+    font-family: inherit; font-size: 1rem; border: none; cursor: pointer;
+    border-radius: 14px; padding: 12px 18px; background: #3b82f6; color: #fff;
+    transition: transform .1s, box-shadow .1s;
+  }
+  button:active { transform: scale(.96); }
+  button.big { font-size: 1.1rem; padding: 14px 24px; box-shadow: 0 3px 8px rgba(59,130,246,.35); }
+  button.ghost { background: #e5e7eb; color: #374151; }
+  button.correct { background: #16a34a; }
+  button.wrong { background: #ef4444; }
+  button:disabled { opacity: .6; cursor: default; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; }
+  .table-btn { font-size: 1.3rem; font-weight: bold; background: #fde68a; color: #92400e; padding: 16px 0; position: relative; }
+  .table-btn .medal { position: absolute; top: -8px; right: -4px; font-size: 1.1rem; }
+  .avatar-btn { font-size: 2rem; background: #f3f4f6; border: 3px solid transparent; padding: 8px; border-radius: 16px; }
+  .avatar-btn.selected { border-color: #3b82f6; background: #dbeafe; }
+  .user-chip {
+    background: #f9fafb; border: 2px solid #e5e7eb; border-radius: 16px;
+    padding: 10px 14px; cursor: pointer; font-size: 1rem; text-align: center;
+  }
+  .user-chip:hover { border-color: #3b82f6; }
+  .app-tile {
+    flex: 1 1 240px; border-radius: 20px; padding: 22px; color: #fff; cursor: pointer;
+    text-align: center; box-shadow: 0 4px 12px rgba(0,0,0,.15);
+  }
+  .app-tile .em { font-size: 3rem; display: block; }
+  .app-tile p { margin: 6px 0 0; font-size: .95rem; opacity: .95; }
+  .tile-mult { background: linear-gradient(140deg, #3b82f6, #1d4ed8); }
+  .tile-ortho { background: linear-gradient(140deg, #f59e0b, #b45309); }
+  .stars { font-size: 1.1rem; }
+  .object { font-size: 1.6rem; }
+  .groups { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; margin: 14px 0; }
+  .group { background: #f0f9ff; border-radius: 14px; padding: 8px; display: flex; flex-wrap: wrap; gap: 4px; max-width: 120px; }
+  .feedback { min-height: 2.2rem; font-size: 1.2rem; font-weight: bold; text-align: center; margin: 10px 0; }
+  .ok { color: #16a34a; } .ko { color: #dc2626; }
+  .progress { background: #e5e7eb; border-radius: 10px; height: 14px; overflow: hidden; }
+  .progress > div { background: #3b82f6; height: 100%; transition: width .3s; }
+  .answer-btns { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 14px; }
+  .answer-btns button { font-size: 1.15rem; padding: 12px 22px; background: #f59e0b; }
+  input[type="text"] {
+    font-family: inherit; font-size: 1.1rem; padding: 12px 14px;
+    border: 3px solid #93c5fd; border-radius: 14px; width: 100%; max-width: 320px;
+    text-align: center;
+  }
+  .topbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .hidden { display: none; }
+  .word-list { line-height: 2; font-size: 1.2rem; text-align: center; }
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+/* =================================================================
+   PRO DU CE1 — ARCHITECTURE "REACT-READY"
+   =================================================================
+   Ce code est du JavaScript vanilla (fonctionne en .html autonome)
+   mais structuré pour migrer vers React sans réécriture majeure.
+
+   CORRESPONDANCES REACT :
+   ┌─────────────────────┬─────────────────────────────────┐
+   │ Pattern ici         │ Équivalent React                │
+   ├─────────────────────┼─────────────────────────────────┤
+   │ createInitialState()│ useState(() => initialState)    │
+   │ dispatch(action)    │ setState / useReducer dispatch  │
+   │ reducers (purs)     │ reducer functions (useReducer)  │
+   │ viewXxx(state)      │ function Xxx({ state }) { JSX } │
+   │ effects[]           │ useEffect(() => {...}, [deps])  │
+   │ render()            │ supprimé (géré par React)       │
+   └─────────────────────┴─────────────────────────────────┘
+
+   RÈGLES RESPECTÉES (anti-patterns React évités) :
+   ✅ État immuable : jamais de mutation directe, toujours une copie
+   ✅ Vues pures : (state) => html, sans side effect ni mutation
+   ✅ Actions pures : (state, payload) => newState
+   ✅ Side effects isolés : localStorage, vibration, focus → zone "effets"
+   ✅ Pas de DOM direct dans les vues : tout passe par le state
+   ================================================================= */
+
+// ============================================================
+// COUCHE 1 : DONNÉES STATIQUES (identique en React)
+// ============================================================
+const AVATARS = ["🦖", "🦕", "🐲", "🦎", "🦊", "🐼", "🦄", "🐢", "🐝", "🐨", "🐬"];
+const EMOJIS = ["🍎", "⭐", "🐟", "🎈", "🍪", "🚗", "🌸", "🦋", "⚽", "🍌"];
+const TABLES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+const DEFAULT_NAME = "Maxime";
+const STORAGE_KEY = "appli-ce1-users"; // ancienne clé, conservée pour la migration
+const DB_KEY = "appli-ce1-db";
+const DB_VERSION = 1;
+
+const ORTHO_SETS = [
+  { id: "son-e", titre: "Le son [é] : é, er, ez", color: "#f59e0b", qs: [
+    { phrase: "Léa aime dans___ avec ses amis.", rep: "er", faux: ["ez", "é"] },
+    { phrase: "Hier, j'ai jou___ au ballon.", rep: "é", faux: ["er", "ez"] },
+    { phrase: "Vous chant___ très bien !", rep: "ez", faux: ["er", "é"] },
+    { phrase: "Papa va prépar___ le dîner.", rep: "er", faux: ["é", "ez"] },
+    { phrase: "J'ai marché dans le jardi___", rep: "n.", faux: ["s.", "t."] },
+  ]},
+  { id: "mots-invariables", titre: "Les mots invariables", color: "#10b981", qs: [
+    { mot: "souvent", faux: ["souvan", "souven"] },
+    { mot: "toujours", faux: ["toujour", "toujous"] },
+    { mot: "demain", faux: ["demains", "damain"] },
+    { mot: "beaucoup", faux: ["beaucou", "bocoup"] },
+    { mot: "aujourd'hui", faux: ["aujourd hui", "aujoud'hui"] },
+  ]},
+  { id: "homophones", titre: "a / à, et / est", color: "#8b5cf6", qs: [
+    { phrase: "Maxime ___ un livre.", rep: "a", faux: ["à"] },
+    { phrase: "Il va ___ l'école.", rep: "à", faux: ["a"] },
+    { phrase: "Léa est gentille ___ drôle.", rep: "et", faux: ["est"] },
+    { phrase: "C'___ vrai !", rep: "est", faux: ["et"] },
+    { phrase: "Nous ___ mangé une pomme.", rep: "avons", faux: ["a", "à"] },
+  ]},
+  { id: "sons-ou", titre: "Le son [o] : o, au, eau", color: "#0ea5e9", qs: [
+    { mot: "château", faux: ["chato", "châtaux"] },
+    { mot: "bateau", faux: ["bato", "batau"] },
+    { mot: "automne", faux: ["otomne", "autaune"] },
+    { mot: "manteau", faux: ["mantô", "mantau"] },
+    { mot: "hippopotame", faux: ["hipopotame", "hipotame"] },
+  ]},
+  { id: "syllabes", titre: "Les syllabes", color: "#ec4899", qs: [
+    { phrase: "Combien de syllabes dans « papillon » ?", rep: "3", faux: ["2", "4"] },
+    { phrase: "Combien de syllabes dans « école » ?", rep: "3", faux: ["2", "4"] },
+    { phrase: "Combien de syllabes dans « chat ?", rep: "1", faux: ["2", "3"] },
+    { phrase: "Combien de syllabes dans « ordinateur ?", rep: "4", faux: ["3", "5"] },
+    { phrase: "Combien de syllabes dans « télé ?", rep: "2", faux: ["1", "3"] },
+  ]},
+];
+
+// ============================================================
+// COUCHE 2 : UTILITAIRES Purs (identique en React)
+// ============================================================
+const rand = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+const shuffle = (arr) => {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = rand(0, i);
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+};
+const esc = (s) =>
+  String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+// ============================================================
+// COUCHE 3 : ÉTAT INITIAL (→ useState initial en React)
+// ============================================================
+function createInitialState() {
+  return {
+    screen: "login",
+    users: {},              // chargé depuis localStorage au démarrage
+    current: null,
+    pendingName: DEFAULT_NAME,
+    pendingAvatar: "🦖",
+    // multiplications
+    table: null,
+    quiz: null,             // { t, qs, i, score, done, picked }
+    dec: null,              // { t, m, e, shown, answer }
+    // orthographe
+    orthoSet: null,
+    orthoQuiz: null,        // { i, score, done, picked, qs }
+    parentNotice: null,     // { type: "ok" | "error", text: "..." }
+    // effets à déclencher après render (file d'effets)
+    effects: [],            // ex: [{ type: "focus", id: "name-input" }]
+  };
+}
+
+// ============================================================
+// COUCHE 4 : REDUCERS Purs (→ useReducer en React)
+// Chaque reducer : (state, payload) => NOUVEAU state (jamais de mutation)
+// ============================================================
+
+// --- Navigation ---
+function reducerNavigate(state, screen) {
+  return { ...state, screen, parentNotice: null };
+}
+
+// --- Login / Users ---
+function reducerPickAvatar(state, avatar) {
+  return {
+    ...state,
+    pendingAvatar: avatar,
+    effects: [...state.effects, { type: "focus", id: "name-input" }],
+  };
+}
+
+function reducerSetPendingName(state, name) {
+  return { ...state, pendingName: name };
+}
+
+function reducerLoginExisting(state, name) {
+  return { ...state, current: name, screen: "home" };
+}
+
+function reducerCreateUser(state, rawName) {
+  const name = (rawName || DEFAULT_NAME).trim().toLowerCase() || DEFAULT_NAME;
+  const users = { ...state.users };
+  if (!users[name]) {
+    users[name] = { avatar: state.pendingAvatar, stars: 0, mult: {}, ortho: {} };
+  } else {
+    users[name] = { ...users[name], avatar: state.pendingAvatar };
+  }
+  return {
+    ...state,
+    users,
+    current: name,
+    pendingName: cap(name),
+    screen: "home",
+    effects: [...state.effects, { type: "saveUsers", users }],
+  };
+}
+
+function reducerLogout(state) {
+  return { ...state, screen: "login", current: null, pendingName: DEFAULT_NAME };
+}
+
+// --- Multiplications : Découverte ---
+function reducerStartDec(state) {
+  const t = TABLES[rand(0, 9)];
+  const m = rand(2, 9);
+  const e = EMOJIS[rand(0, 9)];
+  return {
+    ...state,
+    dec: { t, m, e, shown: 1, answer: null },
+    screen: "decouvrir",
+  };
+}
+
+function reducerDecMore(state) {
+  if (!state.dec) return state;
+  const shown = state.dec.shown < state.dec.m ? state.dec.shown + 1 : 1;
+  return { ...state, dec: { ...state.dec, shown } };
+}
+
+function reducerDecReveal(state) {
+  if (!state.dec) return state;
+  const users = addStarsToUsers(state.users, state.current, 1);
+  return {
+    ...state,
+    users,
+    dec: { ...state.dec, answer: true },
+    effects: [
+      ...state.effects,
+      { type: "saveUsers", users },
+      { type: "buzz", pattern: 30 },
+    ],
+  };
+}
+
+// --- Multiplications : Quiz ---
+function reducerStartQuiz(state, t) {
+  const qs = shuffle(
+    Array.from({ length: 10 }, (_, i) => {
+      const a = i + 1;
+      const b = t;
+      return {
+        a,
+        b,
+        rep: a * b,
+        opts: shuffle([a * b, a * b + t, Math.max(1, a * b - t), a * b + rand(1, 3)]),
+      };
+    })
+  );
+  return {
+    ...state,
+    quiz: { t, qs, i: 0, score: 0, done: false, picked: null },
+    screen: "quiz",
+  };
+}
+
+function reducerAnswerQuiz(state, choice) {
+  const quiz = state.quiz;
+  if (!quiz || quiz.picked !== null) return state;
+  const q = quiz.qs[quiz.i];
+  const correct = choice === q.rep;
+  const newQuiz = {
+    ...quiz,
+    picked: choice,
+    score: correct ? quiz.score + 1 : quiz.score,
+  };
+  let users = state.users;
+  const effects = [...state.effects];
+  if (correct) {
+    users = addStarsToUsers(users, state.current, 1);
+    effects.push({ type: "saveUsers", users }, { type: "buzz", pattern: 30 });
+  } else {
+    effects.push({ type: "buzz", pattern: [60, 40, 60] });
+  }
+  return { ...state, quiz: newQuiz, users, effects };
+}
+
+function reducerNextQuiz(state, payload, context) {
+  const quiz = state.quiz;
+  if (!quiz) return state;
+  const nextI = quiz.i + 1;
+  const done = nextI >= 10;
+  let users = state.users;
+  const effects = [...state.effects];
+  const playedAt = context && context.now ? context.now : "";
+
+  // Sauvegarde du score, du nombre d'essais et de la date de fin de quiz
+  if (done) {
+    const user = users[state.current];
+    if (user) {
+      const prev = (user.mult || {})[quiz.t] || {};
+      const prevScore = typeof prev.score === "number" ? prev.score : -1;
+      const bestScore = Math.max(prevScore, quiz.score);
+      const attempts = (prev.attempts || 0) + 1;
+      users = {
+        ...users,
+        [state.current]: {
+          ...user,
+          mult: {
+            ...user.mult,
+            [quiz.t]: { score: bestScore, attempts, lastPlayedAt: playedAt },
+          },
+        },
+      };
+      effects.push({ type: "saveUsers", users });
+    }
+  }
+
+  return {
+    ...state,
+    users,
+    quiz: { ...quiz, picked: null, i: nextI, done },
+    effects,
+  };
+}
+
+// --- Orthographe ---
+function reducerStartOrtho(state, setId) {
+  const set = ORTHO_SETS.find((s) => s.id === setId);
+  if (!set) return state;
+  // Pré-calcul des options une seule fois (plus de cache mutationnel dans les vues)
+  const qs = set.qs.map((q) => ({
+    ...q,
+    opts: shuffle(q.mot ? [q.mot, ...q.faux] : [q.rep, ...q.faux]),
+  }));
+  return {
+    ...state,
+    orthoSet: set,
+    orthoQuiz: { i: 0, score: 0, done: false, picked: null, qs },
+    screen: "ortho-quiz",
+  };
+}
+
+function reducerAnswerOrtho(state, choice) {
+  const quiz = state.orthoQuiz;
+  if (!quiz || quiz.picked !== null) return state;
+  const q = quiz.qs[quiz.i];
+  const good = q.mot || q.rep;
+  const correct = choice === good;
+  const effects = [...state.effects];
+  effects.push({ type: "buzz", pattern: correct ? 30 : [60, 40, 60] });
+  return {
+    ...state,
+    orthoQuiz: {
+      ...quiz,
+      picked: choice,
+      score: correct ? quiz.score + 1 : quiz.score,
+    },
+    effects,
+  };
+}
+
+function reducerNextOrtho(state, payload, context) {
+  const quiz = state.orthoQuiz;
+  const set = state.orthoSet;
+  if (!quiz || !set) return state;
+  const nextI = quiz.i + 1;
+  const done = nextI >= quiz.qs.length;
+  let users = state.users;
+  const effects = [...state.effects];
+  const playedAt = context && context.now ? context.now : "";
+
+  // Sauvegarde de fin de liste : étoiles, meilleur score, essais et statut
+  if (done) {
+    const n = quiz.qs.length;
+    const user = users[state.current];
+    if (user) {
+      const prevRec = (user.ortho || {})[set.id] || {};
+      const gained = quiz.score >= n - 1 ? 1 : quiz.score >= Math.ceil(n / 2) ? 1 : 0;
+      const attempts = (prevRec.attempts || 0) + 1;
+      const prevBest = typeof prevRec.bestScore === "number" ? prevRec.bestScore : -1;
+      const newRec = {
+        stars: Math.min(3, (prevRec.stars || 0) + gained),
+        bestScore: Math.max(prevBest, quiz.score),
+        attempts,
+        completed: true,
+        lastPlayedAt: playedAt,
+      };
+      users = {
+        ...users,
+        [state.current]: {
+          ...user,
+          stars: (user.stars || 0) + gained,
+          ortho: { ...user.ortho, [set.id]: newRec },
+        },
+      };
+      effects.push({ type: "saveUsers", users });
+    }
+  }
+
+  return {
+    ...state,
+    users,
+    orthoQuiz: { ...quiz, picked: null, i: nextI, done },
+    effects,
+  };
+}
+
+// --- Helper pur pour ajouter des étoiles ---
+function addStarsToUsers(users, current, n) {
+  const user = users[current];
+  if (!user) return users;
+  return {
+    ...users,
+    [current]: { ...user, stars: (user.stars || 0) + n },
+  };
+}
+
+// ============================================================
+// COUCHE 5 : DISPATCH CENTRAL (→ useReducer dispatch en React)
+// ============================================================
+const REDUCERS = {
+  NAVIGATE: reducerNavigate,
+  PICK_AVATAR: reducerPickAvatar,
+  SET_PENDING_NAME: reducerSetPendingName,
+  LOGIN_EXISTING: reducerLoginExisting,
+  CREATE_USER: reducerCreateUser,
+  LOGOUT: reducerLogout,
+  START_DEC: reducerStartDec,
+  DEC_MORE: reducerDecMore,
+  DEC_REVEAL: reducerDecReveal,
+  START_QUIZ: reducerStartQuiz,
+  ANSWER_QUIZ: reducerAnswerQuiz,
+  NEXT_QUIZ: reducerNextQuiz,
+  START_ORTHO: reducerStartOrtho,
+  ANSWER_ORTHO: reducerAnswerOrtho,
+  NEXT_ORTHO: reducerNextOrtho,
+};
+
+// ============================================================
+// COUCHE 6 : VUES PURES (→ composants React en migration)
+// Signature : (state) => string HTML
+// AUCUN side effect, AUCUNE mutation du state
+// ============================================================
+
+// --- Helper de vue pur ---
+function medalFor(user, t) {
+  const r = (user?.mult || {})[t];
+  if (!r) return "";
+  if (r.score === 10) return "🥇";
+  if (r.score >= 8) return "🥈";
+  if (r.score >= 6) return "🥉";
+  return "";
+}
+
+// --- Login (→ <LoginScreen>) ---
+function viewLogin(state) {
+  const names = Object.keys(state.users);
+  const existing = names.length
+    ? `<h2>Qui veut jouer ?</h2>
+       <div class="row">${names.map((n) =>
+          `<div class="user-chip" data-action="LOGIN_EXISTING" data-payload="${esc(n)}">
+             ${state.users[n].avatar} ${esc(cap(n))} <span class="stars">${state.users[n].stars || 0} ⭐</span>
+           </div>`).join("")}</div>
+       <p class="muted">— ou —</p>`
+    : "";
+  return `
+    <div class="card col">
+      <h1>🏆 Pro du CE1</h1>
+      <p class="muted">Multiplications et Orthographe</p>
+      ${existing}
+      <div class="center">
+        <h2>Nouveau joueur</h2>
+        <input id="name-input" type="text" placeholder="Ton prénom"
+               value="${esc(state.pendingName)}" maxlength="20"
+               data-action="SET_PENDING_NAME" data-event="input" />
+        <div class="row" style="margin-top:12px">
+          ${AVATARS.map((a) =>
+            `<button class="avatar-btn ${a === state.pendingAvatar ? "selected" : ""}"
+                     data-action="PICK_AVATAR" data-payload="${a}">${a}</button>`).join("")}
+        </div>
+        <div style="margin-top:14px">
+          <button class="big" data-action="CREATE_USER" data-payload="__NAME_INPUT__">C'est parti ! 🚀</button>
+        </div>
+      </div>
+      <button class="ghost" data-action="NAVIGATE" data-payload="parent">👨‍👩‍👧 Espace parent</button>
+    </div>`;
+}
+
+// --- Accueil (→ <HomeScreen>) ---
+function viewHome(state) {
+  const u = state.users[state.current];
+  if (!u) return viewLogin(state);
+  return `
+    <div class="card col">
+      <div class="topbar">
+        <h1 style="margin:0">${u.avatar} Salut ${esc(cap(state.current))} !</h1>
+        <span class="stars">${u.stars || 0} ⭐</span>
+      </div>
+      <p class="muted">Que veux-tu faire aujourd'hui ?</p>
+      <div class="row">
+        <div class="app-tile tile-mult" data-action="NAVIGATE" data-payload="mult">
+          <span class="em">✖️</span>
+          <strong>Multiplications</strong>
+          <p>Découverte et entraînement, tables de 1 à 10</p>
+        </div>
+        <div class="app-tile tile-ortho" data-action="NAVIGATE" data-payload="ortho">
+          <span class="em">🪄</span>
+          <strong>Orthographe</strong>
+          <p>Deviens un magicien des mots !</p>
+        </div>
+        <div class="app-tile tile-ortho" style="background:linear-gradient(140deg,#8b5cf6,#6d28d9)"
+             data-action="OPEN_DICT" data-payload="othomagique.html">
+          <span class="em">🧙</span>
+          <strong>Dictée magique</strong>
+          <p>L'appli originale, dans un nouvel onglet</p>
+        </div>
+      </div>
+      <button class="ghost" data-action="LOGOUT">🔄 Changer d'utilisateur</button>
+    </div>`;
+}
+
+// --- Menu Multiplications (→ <MultMenu>) ---
+function viewMult(state) {
+  const u = state.users[state.current];
+  return `
+    <div class="card col">
+      <h1>✖️ Multiplications</h1>
+      <div class="row">
+        <button class="big" data-action="START_DEC">🔎 Mode Découverte</button>
+        <button class="big" data-action="NAVIGATE" data-payload="entrainer">🏋️ Mode Entraînement</button>
+      </div>
+      <h2 class="center" style="margin-top:18px">Choisis ta table</h2>
+      <div class="grid">
+        ${TABLES.map((t) =>
+          `<button class="table-btn" data-action="START_QUIZ" data-payload="${t}">
+             ${t} <span class="medal">${medalFor(u, t)}</span>
+           </button>`).join("")}
+      </div>
+      <button class="ghost" data-action="NAVIGATE" data-payload="home">⬅️ Accueil</button>
+    </div>`;
+}
+
+// --- Découverte (→ <DiscoveryView>) ---
+function viewDecouvrir(state) {
+  const { t, m, e, shown, answer } = state.dec;
+  return `
+    <div class="card col">
+      <h1>🔎 Découverte</h1>
+      <p class="center" style="font-size:1.3rem">
+        Regarde : <strong>${t} × ${m}</strong>, c'est ${shown} groupe${shown > 1 ? "s" : ""} de ${t} ${e}
+      </p>
+      <div class="groups">
+        ${Array.from({ length: shown }, () =>
+          `<div class="group">${e.repeat(t)}</div>`).join("")}
+      </div>
+      ${answer === null
+        ? `<div class="row">
+             <button class="ghost" data-action="DEC_MORE">➕ Un groupe de plus</button>
+             <button class="big" data-action="DEC_REVEAL">Que voit-on ? 🤔</button>
+           </div>`
+        : `<p class="center" style="font-size:1.4rem">
+             ${t} × ${m} = <strong>${t * m}</strong>
+           </p>
+           <div class="row">
+             <button class="ghost" data-action="START_DEC">🔁 Autre multiplication</button>
+             <button class="ghost" data-action="NAVIGATE" data-payload="mult">⬅️ Retour</button>
+           </div>`}
+    </div>`;
+}
+
+// --- Quiz Multiplications (→ <QuizView>) ---
+function viewQuiz(state) {
+  const { t, qs, i, score, done, picked } = state.quiz;
+  const currentName = cap(state.current);
+
+  if (done) {
+    return `
+      <div class="card col center">
+        <h1>${score === 10 ? "🥇" : score >= 8 ? "🥈" : score >= 6 ? "🥉" : "💪"}</h1>
+        <p style="font-size:1.3rem">Table de ${t} : <strong>${score}/10</strong></p>
+        ${score === 10 ? `<p class="feedback ok">Tu maîtrises cette table, ${esc(currentName)} ! 🥇</p>` : ""}
+        ${score >= 8 && score < 10 ? `<p class="feedback ok">Super ${esc(currentName)} ! Presque parfait ! 🌟</p>` : ""}
+        ${score < 6 ? `<p class="feedback ko">Continue à t'entraîner, tu vas y arriver ! 💪</p>` : ""}
+        <div class="row">
+          <button class="big" data-action="START_QUIZ" data-payload="${t}">🔁 Rejouer</button>
+          <button class="ghost" data-action="NAVIGATE" data-payload="mult">⬅️ Autre table</button>
+          <button class="ghost" data-action="NAVIGATE" data-payload="home">🏠 Accueil</button>
+        </div>
+      </div>`;
+  }
+
+  const q = qs[i];
+  return `
+    <div class="card col">
+      <div class="topbar">
+        <span>Question ${i + 1}/10</span>
+        <span class="stars">⭐ ${score}</span>
+      </div>
+      <div class="progress"><div style="width:${(i / 10) * 100}%"></div></div>
+      <p class="center" style="font-size:2rem; font-weight:bold; margin:18px 0">
+        ${q.a} × ${t} = ?
+      </p>
+      <div class="answer-btns">
+        ${[...new Set(q.opts)].map((o) => {
+          let cls = "";
+          if (picked !== null) {
+            if (o === q.rep) cls = "correct";
+            else if (o === picked) cls = "wrong";
+          }
+          return `<button class="${cls}" ${picked !== null ? "disabled" : ""}
+                  data-action="ANSWER_QUIZ" data-payload="${o}">${o}</button>`;
+        }).join("")}
+      </div>
+      ${picked !== null
+        ? `<p class="feedback ${picked === q.rep ? "ok" : "ko"}">
+             ${picked === q.rep
+               ? `✅ Super ${esc(currentName)} ! +1 ⭐`
+               : `❌ La bonne réponse était ${q.rep}`}
+           </p>
+           <div class="center"><button class="big" data-action="NEXT_QUIZ">Suivant ➡️</button></div>`
+        : `<p class="feedback"></p>`}
+      <button class="ghost" data-action="NAVIGATE" data-payload="mult">⬅️ Quitter</button>
+    </div>`;
+}
+
+// --- Menu Orthographe (→ <OrthoMenu>) ---
+function viewOrtho(state) {
+  const u = state.users[state.current];
+  return `
+    <div class="card col">
+      <h1>🪄 Orthographe</h1>
+      <p class="muted">Choisis ton sort d'orthographe !</p>
+      <div class="grid">
+        ${ORTHO_SETS.map((s) => {
+          const stars = ((u?.ortho || {})[s.id] || {}).stars || 0;
+          return `<button class="table-btn" style="background:${s.color}22; color:${s.color}; border:2px solid ${s.color}"
+                   data-action="START_ORTHO" data-payload="${s.id}">
+             ${s.titre}
+             <span class="medal">${stars ? "⭐".repeat(Math.min(3, stars)) : ""}</span>
+           </button>`;
+        }).join("")}
+      </div>
+      <button class="ghost" data-action="NAVIGATE" data-payload="home">⬅️ Accueil</button>
+    </div>`;
+}
+
+// --- Question Ortho : corps de question pur (→ sous-composant) ---
+function orthoQuestionBody(q) {
+  if (q.mot) {
+    return `<p class="center muted">Quel mot est bien écrit ?</p>`;
+  }
+  if (q.rep && q.phrase && q.phrase.includes("___")) {
+    return `<p class="center" style="font-size:1.3rem; margin:14px 0">
+              ${esc(q.phrase).replace("___", "______")}
+            </p>`;
+  }
+  return `<p class="center" style="font-size:1.25rem; margin:14px 0">${esc(q.phrase || "")}</p>`;
+}
+
+// --- Quiz Orthographe (→ <OrthoQuizView>) ---
+function viewOrthoQuiz(state) {
+  const quiz = state.orthoQuiz;
+  const set = state.orthoSet;
+  const n = quiz.qs.length;
+  const currentName = cap(state.current);
+
+  if (quiz.done) {
+    return `
+      <div class="card col center">
+        <h1>${quiz.score === n ? "🏆" : quiz.score >= n - 1 ? "🌟" : "💪"}</h1>
+        <p style="font-size:1.3rem">${set.titre} : <strong>${quiz.score}/${n}</strong></p>
+        ${quiz.score === n ? `<p class="feedback ok">Magique, ${esc(currentName)} ! Tu es un vrai magicien des mots ! 🪄</p>` : ""}
+        ${quiz.score < n && quiz.score >= n - 2 ? `<p class="feedback ok">Presque parfait, ${esc(currentName)} !</p>` : ""}
+        ${quiz.score < n - 2 ? `<p class="feedback ko">Reviens t'entraîner, le sort n'est pas encore maîtrisé !</p>` : ""}
+        <div class="row">
+          <button class="big" data-action="START_ORTHO" data-payload="${set.id}">🔁 Rejouer</button>
+          <button class="ghost" data-action="NAVIGATE" data-payload="ortho">⬅️ Autre série</button>
+          <button class="ghost" data-action="NAVIGATE" data-payload="home">🏠 Accueil</button>
+        </div>
+      </div>`;
+  }
+
+  const q = quiz.qs[quiz.i];
+  const good = q.mot || q.rep;
+
+  const answersHtml = `<div class="answer-btns">${q.opts.map((o) => {
+    let cls = "";
+    if (quiz.picked !== null) {
+      if (o === good) cls = "correct";
+      else if (o === quiz.picked) cls = "wrong";
+    }
+    return `<button class="${cls}" ${quiz.picked !== null ? "disabled" : ""}
+            data-action="ANSWER_ORTHO" data-payload="${esc(o)}">${esc(o)}</button>`;
+  }).join("")}</div>`;
+
+  return `
+    <div class="card col">
+      <div class="topbar">
+        <span>${set.titre}</span>
+        <span>Question ${quiz.i + 1}/${n}</span>
+      </div>
+      <div class="progress"><div style="width:${(quiz.i / n) * 100}%"></div></div>
+      ${orthoQuestionBody(q)}
+      ${answersHtml}
+      ${quiz.picked !== null
+        ? `<p class="feedback ${quiz.picked === good ? "ok" : "ko"}">
+             ${quiz.picked === good
+               ? `✅ Bravo ${esc(currentName)} !`
+               : `❌ La bonne réponse était « ${esc(good)} »`}
+           </p>
+           <div class="center"><button class="big" data-action="NEXT_ORTHO">Suivant ➡️</button></div>`
+        : `<p class="feedback"></p>`}
+      <button class="ghost" data-action="NAVIGATE" data-payload="ortho">⬅️ Quitter</button>
+    </div>`;
+}
+
+// --- Espace parent (→ <ParentScreen>) ---
+function viewParent(state) {
+  const names = Object.keys(state.users);
+  const childrenHtml = names.length ? names.map((name) => {
+    const u = state.users[name];
+    const multRows = TABLES.filter((t) => u.mult && u.mult[t]).map((t) => {
+      const r = u.mult[t];
+      const attempts = r.attempts ? ", " + r.attempts + " essai(s)" : "";
+      return "<li>Table de " + t + " : meilleur score " + (r.score || 0) + "/10" + attempts + "</li>";
+    }).join("");
+    const orthoRows = ORTHO_SETS.filter((s) => u.ortho && u.ortho[s.id]).map((s) => {
+      const r = u.ortho[s.id];
+      const best = typeof r.bestScore === "number" ? ", meilleur score " + r.bestScore + "/" + s.qs.length : "";
+      const attempts = r.attempts ? ", " + r.attempts + " essai(s)" : "";
+      const status = r.completed ? ", liste faite" : "";
+      return "<li>" + esc(s.titre) + " : " + (r.stars || 0) + " ⭐" + best + attempts + status + "</li>";
+    }).join("");
+    const activity = multRows || orthoRows
+      ? "<ul style=\"text-align:left;margin:8px 0 0;padding-left:20px\">" + multRows + orthoRows + "</ul>"
+      : "<p class=\"muted\">Pas encore d'activité.</p>";
+    return "<div class=\"card col\" style=\"border:2px solid #e5e7eb\">" +
+      "<div class=\"topbar\"><strong>" + (u.avatar || "🦖") + " " + esc(cap(name)) + "</strong>" +
+      "<span class=\"stars\">" + (u.stars || 0) + " ⭐</span></div>" + activity + "</div>";
+  }).join("") : "<p class=\"muted\">Aucun enfant enregistré sur cet appareil.</p>";
+
+  const notice = state.parentNotice
+    ? "<p class=\"feedback " + (state.parentNotice.type === "error" ? "ko" : "ok") + "\">" + esc(state.parentNotice.text) + "</p>"
+    : "";
+
+  return "<div class=\"col\">" +
+    "<div class=\"card col\">" +
+    "<h1>👨‍👩‍👧 Espace parent</h1>" +
+    "<p class=\"muted\">Les données sont enregistrées uniquement sur cet appareil.<br/>Pensez à exporter une sauvegarde régulièrement.</p>" +
+    notice +
+    "<button class=\"big\" data-action=\"EXPORT_DB\">⬇️ Exporter la sauvegarde</button>" +
+    "<button class=\"ghost\" data-action=\"IMPORT_DB\">⬆️ Importer une sauvegarde</button>" +
+    "<input type=\"file\" id=\"import-file\" accept=\"application/json,.json\" class=\"hidden\" />" +
+    "<button class=\"ghost\" data-action=\"RESET_DB\" style=\"color:#dc2626\">🗑️ Effacer toutes les données</button>" +
+    "</div>" + childrenHtml +
+    "<button class=\"ghost\" data-action=\"NAVIGATE\" data-payload=\"login\">⬅️ Retour</button>" +
+    "</div>";
+}
+
+// --- Registry des vues (→ routage React) ---
+const VIEWS = {
+  login: viewLogin,
+  parent: viewParent,
+  home: viewHome,
+  mult: viewMult,
+  entrainer: viewMult,
+  decouvrir: viewDecouvrir,
+  quiz: viewQuiz,
+  ortho: viewOrtho,
+  "ortho-quiz": viewOrthoQuiz,
+};
+
+// ============================================================
+// COUCHE 7 : EFFETS (→ useEffect en React)
+// Seuls endroits où le "monde extérieur" est touché
+// ============================================================
+function runEffects(effects) {
+  for (const fx of effects) {
+    switch (fx.type) {
+      case "saveUsers":
+        saveDatabase(fx.users);
+        break;
+      case "buzz":
+        try { if (navigator.vibrate) navigator.vibrate(fx.pattern); } catch (e) {}
+        break;
+      case "focus":
+        try { document.getElementById(fx.id)?.focus(); } catch (e) {}
+        break;
+    }
+  }
+}
+
+// ============================================================
+// COUCHE 8 : STORE + RENDER (supprimés en React)
+// Le store simule useReducer, render simule le re-render React
+// ============================================================
+let state = createInitialState();
+
+// Validation et normalisation d'une sauvegarde
+function normalizeDatabase(data) {
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    throw new Error("Format invalide");
+  }
+  if (data.version !== DB_VERSION || !data.users || typeof data.users !== "object" || Array.isArray(data.users)) {
+    throw new Error("Version ou structure non reconnue");
+  }
+  const users = {};
+  for (const name of Object.keys(data.users)) {
+    if (name === "__proto__" || name === "constructor" || name === "prototype") continue;
+    const u = data.users[name];
+    if (!u || typeof u !== "object" || Array.isArray(u)) continue;
+    users[name] = {
+      ...u,
+      avatar: typeof u.avatar === "string" ? u.avatar : "🦖",
+      stars: Number.isFinite(u.stars) ? u.stars : 0,
+      mult: u.mult && typeof u.mult === "object" ? u.mult : {},
+      ortho: u.ortho && typeof u.ortho === "object" ? u.ortho : {},
+    };
+  }
+  return { version: DB_VERSION, users };
+}
+
+function saveDatabase(users) {
+  try {
+    localStorage.setItem(DB_KEY, JSON.stringify({ version: DB_VERSION, users }));
+  } catch (e) {}
+}
+
+function loadDatabase() {
+  try {
+    const raw = localStorage.getItem(DB_KEY);
+    if (raw) return normalizeDatabase(JSON.parse(raw));
+  } catch (e) {}
+
+  // Migration automatique de l'ancienne clé, sans la supprimer
+  try {
+    const legacy = localStorage.getItem(STORAGE_KEY);
+    if (legacy) {
+      const users = JSON.parse(legacy);
+      if (users && typeof users === "object" && !Array.isArray(users)) {
+        const db = normalizeDatabase({ version: DB_VERSION, users });
+        saveDatabase(db.users);
+        return db;
+      }
+    }
+  } catch (e) {}
+  return { version: DB_VERSION, users: {} };
+}
+
+// Chargement initial des users (→ useEffect au mount en React)
+function initState() {
+  const db = loadDatabase();
+  state = { ...state, users: db.users };
+}
+
+function setParentNotice(type, text) {
+  state = { ...state, screen: "parent", parentNotice: { type, text } };
+  render();
+}
+
+function exportDatabase() {
+  const payload = {
+    app: "pro-du-ce1",
+    version: DB_VERSION,
+    exportedAt: new Date().toISOString(),
+    users: state.users,
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "pro-du-ce1-sauvegarde-" + new Date().toISOString().slice(0, 10) + ".json";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  setParentNotice("ok", "Sauvegarde exportée.");
+}
+
+function importDatabaseFile(file) {
+  if (!window.confirm("Importer cette sauvegarde remplacera les données actuelles. Continuer ?")) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const db = normalizeDatabase(JSON.parse(String(reader.result || "")));
+      saveDatabase(db.users);
+      state = {
+        ...createInitialState(),
+        users: db.users,
+        screen: "parent",
+        parentNotice: { type: "ok", text: "Sauvegarde importée avec succès." },
+      };
+    } catch (e) {
+      state = {
+        ...state,
+        screen: "parent",
+        parentNotice: { type: "error", text: "Import impossible : fichier invalide ou version non reconnue." },
+      };
+    }
+    render();
+  };
+  reader.onerror = () => setParentNotice("error", "Import impossible : lecture du fichier échouée.");
+  reader.readAsText(file);
+}
+
+function resetDatabase() {
+  if (!window.confirm("Effacer définitivement tous les enfants et toute la progression sur cet appareil ?")) return;
+  try {
+    localStorage.removeItem(DB_KEY);
+    localStorage.removeItem(STORAGE_KEY);
+  } catch (e) {}
+  state = {
+    ...createInitialState(),
+    screen: "parent",
+    parentNotice: { type: "ok", text: "Toutes les données ont été effacées." },
+  };
+  render();
+}
+
+function dispatch(actionType, payload) {
+  const reducer = REDUCERS[actionType];
+  if (!reducer) return;
+
+  // Cas spécial : CREATE_USER récupère la valeur de l'input
+  let actualPayload = payload;
+  if (actionType === "CREATE_USER" && payload === "__NAME_INPUT__") {
+    actualPayload = document.getElementById("name-input")?.value || DEFAULT_NAME;
+  }
+
+  const newState = reducer(state, actualPayload, { now: new Date().toISOString() });
+
+  // Garde-fou : si pas d'utilisateur connecté, retour au login
+  if (newState.screen !== "login" && newState.screen !== "parent" && !newState.users[newState.current]) {
+    newState.screen = "login";
+  }
+
+  // Exécuter les effets AVANT de mettre à jour le state (ils en dépendant)
+  runEffects(newState.effects || []);
+
+  // Nouveau state sans la file d'effets (elle est consommée)
+  state = { ...newState, effects: [] };
+
+  render();
+}
+
+function render() {
+  const app = document.getElementById("app");
+  const view = VIEWS[state.screen] || viewLogin;
+  app.innerHTML = view(state);
+  window.scrollTo(0, 0);
+}
+
+// ============================================================
+// COUCHE 9 : DÉLÉGATION D'ÉVÉNEMENTS (→ props onClick en React)
+// Un seul listener global au lieu de onclick inline partout
+// ============================================================
+document.addEventListener("click", (e) => {
+  const el = e.target.closest("[data-action]");
+  if (!el) return;
+  const action = el.dataset.action;
+  const payload = el.dataset.payload;
+
+  if (action === "OPEN_DICT") {
+    window.open(payload, "_blank");
+    return;
+  }
+  if (action === "EXPORT_DB") {
+    exportDatabase();
+    return;
+  }
+  if (action === "IMPORT_DB") {
+    const input = document.getElementById("import-file");
+    if (input) {
+      input.value = "";
+      input.click();
+    }
+    return;
+  }
+  if (action === "RESET_DB") {
+    resetDatabase();
+    return;
+  }
+  dispatch(action, payload);
+});
+
+document.addEventListener("change", (e) => {
+  if (e.target && e.target.id === "import-file" && e.target.files && e.target.files[0]) {
+    importDatabaseFile(e.target.files[0]);
+  }
+});
+
+document.addEventListener("input", (e) => {
+  const el = e.target.closest("[data-action][data-event='input']");
+  if (!el) return;
+  dispatch(el.dataset.action, el.value);
+});
+
+// ============================================================
+// DÉMARRAGE
+// ============================================================
+initState();
+render();
+</script>
+</body>
+</html>
