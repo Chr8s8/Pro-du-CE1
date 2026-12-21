@@ -44,6 +44,7 @@
     padding: 10px 14px; cursor: pointer; font-size: 1rem; text-align: center;
   }
   .user-chip:hover { border-color: #3b82f6; }
+  .user-chip.selected { border-color: #3b82f6; background: #dbeafe; }
   .app-tile {
     flex: 1 1 240px; border-radius: 20px; padding: 22px; color: #fff; cursor: pointer;
     text-align: center; box-shadow: 0 4px 12px rgba(0,0,0,.15);
@@ -189,6 +190,28 @@ function createInitialState() {
   };
 }
 
+// Horodatage le plus récent connu pour un joueur
+function playerTimestamp(user) {
+  const dates = [user.lastSelectedAt || ""];
+  const records = [...Object.values(user.mult || {}), ...Object.values(user.ortho || {})];
+  for (const record of records) dates.push(record.lastPlayedAt || "");
+  let best = 0;
+  for (const value of dates) {
+    const time = Date.parse(value);
+    if (Number.isFinite(time)) best = Math.max(best, time);
+  }
+  return best;
+}
+
+// Retourne les derniers joueurs, du plus récent au plus ancien
+function getRecentPlayers(users, limit) {
+  return Object.keys(users)
+    .map((name, index) => ({ name, user: users[name], index, time: playerTimestamp(users[name]) }))
+    .sort((a, b) => b.time - a.time || b.index - a.index)
+    .slice(0, limit || 5)
+    .map((entry) => ({ name: entry.name, user: entry.user }));
+}
+
 // ============================================================
 // COUCHE 4 : REDUCERS Purs (→ useReducer en React)
 // Chaque reducer : (state, payload) => NOUVEAU state (jamais de mutation)
@@ -212,17 +235,33 @@ function reducerSetPendingName(state, name) {
   return { ...state, pendingName: name };
 }
 
-function reducerLoginExisting(state, name) {
-  return { ...state, current: name, screen: "home" };
+function reducerLoginExisting(state, name, context) {
+  const user = state.users[name];
+  if (!user) return state;
+  const selectedAt = context && context.now ? context.now : "";
+  const users = {
+    ...state.users,
+    [name]: { ...user, lastSelectedAt: selectedAt },
+  };
+  return {
+    ...state,
+    users,
+    current: name,
+    pendingName: cap(name),
+    pendingAvatar: user.avatar || "🦖",
+    screen: "home",
+    effects: [...state.effects, { type: "saveUsers", users }],
+  };
 }
 
-function reducerCreateUser(state, rawName) {
+function reducerCreateUser(state, rawName, context) {
   const name = (rawName || DEFAULT_NAME).trim().toLowerCase() || DEFAULT_NAME;
+  const selectedAt = context && context.now ? context.now : "";
   const users = { ...state.users };
   if (!users[name]) {
-    users[name] = { avatar: state.pendingAvatar, stars: 0, mult: {}, ortho: {} };
+    users[name] = { avatar: state.pendingAvatar, stars: 0, mult: {}, ortho: {}, lastSelectedAt: selectedAt };
   } else {
-    users[name] = { ...users[name], avatar: state.pendingAvatar };
+    users[name] = { ...users[name], avatar: state.pendingAvatar, lastSelectedAt: selectedAt };
   }
   return {
     ...state,
@@ -235,7 +274,15 @@ function reducerCreateUser(state, rawName) {
 }
 
 function reducerLogout(state) {
-  return { ...state, screen: "login", current: null, pendingName: DEFAULT_NAME };
+  const recent = getRecentPlayers(state.users, 1)[0];
+  return {
+    ...state,
+    screen: "login",
+    current: null,
+    pendingName: recent ? cap(recent.name) : DEFAULT_NAME,
+    pendingAvatar: recent ? (recent.user.avatar || "🦖") : "🦖",
+    parentNotice: null,
+  };
 }
 
 // --- Multiplications : Découverte ---
@@ -483,14 +530,14 @@ function medalFor(user, t) {
 
 // --- Login (→ <LoginScreen>) ---
 function viewLogin(state) {
-  const names = Object.keys(state.users);
+  const names = getRecentPlayers(state.users, 5).map((entry) => entry.name);
   const existing = names.length
-    ? `<h2>Qui veut jouer ?</h2>
+    ? `<h2>Derniers joueurs</h2>
        <div class="row">${names.map((n) =>
-          `<div class="user-chip" data-action="LOGIN_EXISTING" data-payload="${esc(n)}">
+          `<div class="user-chip ${state.pendingName.trim().toLowerCase() === n ? "selected" : ""}" data-action="LOGIN_EXISTING" data-payload="${esc(n)}">
              ${state.users[n].avatar} ${esc(cap(n))} <span class="stars">${state.users[n].stars || 0} ⭐</span>
            </div>`).join("")}</div>
-       <p class="muted">— ou —</p>`
+       <p class="muted">— ou saisir un nouveau prénom —</p>`
     : "";
   return `
     <div class="card col">
@@ -879,7 +926,13 @@ function loadDatabase() {
 // Chargement initial des users (→ useEffect au mount en React)
 function initState() {
   const db = loadDatabase();
-  state = { ...state, users: db.users };
+  const recent = getRecentPlayers(db.users, 1)[0];
+  state = {
+    ...state,
+    users: db.users,
+    pendingName: recent ? cap(recent.name) : DEFAULT_NAME,
+    pendingAvatar: recent ? (recent.user.avatar || "🦖") : "🦖",
+  };
 }
 
 function setParentNotice(type, text) {
@@ -946,7 +999,7 @@ function resetDatabase() {
   render();
 }
 
-function dispatch(actionType, payload) {
+function dispatch(actionType, payload, shouldRender = true) {
   const reducer = REDUCERS[actionType];
   if (!reducer) return;
 
@@ -963,13 +1016,14 @@ function dispatch(actionType, payload) {
     newState.screen = "login";
   }
 
-  // Exécuter les effets AVANT de mettre à jour le state (ils en dépendant)
-  runEffects(newState.effects || []);
-
   // Nouveau state sans la file d'effets (elle est consommée)
   state = { ...newState, effects: [] };
 
-  render();
+  // La saisie du prénom met à jour le state sans reconstruire le DOM.
+  if (shouldRender) render();
+
+  // Les effets DOM, comme le focus, doivent être exécutés après le rendu.
+  runEffects(newState.effects || []);
 }
 
 function render() {
@@ -1021,7 +1075,8 @@ document.addEventListener("change", (e) => {
 document.addEventListener("input", (e) => {
   const el = e.target.closest("[data-action][data-event='input']");
   if (!el) return;
-  dispatch(el.dataset.action, el.value);
+  // Ne pas appeler render ici : le champ garderait son focus et sa saisie.
+  dispatch(el.dataset.action, el.value, false);
 });
 
 // ============================================================
