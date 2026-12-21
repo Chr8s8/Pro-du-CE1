@@ -1003,8 +1003,15 @@ function dispatch(actionType, payload, shouldRender = true) {
   const reducer = REDUCERS[actionType];
   if (!reducer) return;
 
-  // Cas spécial : CREATE_USER récupère la valeur de l'input
   let actualPayload = payload;
+
+  // Les data-attributes transmettent des textes : reconvertir tables et réponses en nombres.
+  if (actionType === "START_QUIZ" || actionType === "ANSWER_QUIZ") {
+    const numericPayload = Number(payload);
+    if (Number.isFinite(numericPayload)) actualPayload = numericPayload;
+  }
+
+  // Cas spécial : CREATE_USER récupère la valeur de l'input
   if (actionType === "CREATE_USER" && payload === "__NAME_INPUT__") {
     actualPayload = document.getElementById("name-input")?.value || DEFAULT_NAME;
   }
