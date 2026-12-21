@@ -3,6 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
     <title>Dictée magique - Apprendre l'orthographe en s'amusant</title>
     <!-- Tailwind CSS pour une mise en page fluide, moderne et responsive -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -155,6 +158,21 @@
             </button>
         </div>
 
+        <!-- Diagnostic Gemini persistant, visible sur toutes les étapes -->
+        <div id="geminiDiagnostic" class="hidden mb-6 p-4 rounded-2xl border-2 bg-rose-50 border-rose-200 text-rose-900 shadow-sm">
+            <div class="flex items-start gap-3">
+                <i id="geminiDiagnosticIcon" data-lucide="alert-triangle" class="w-6 h-6 shrink-0 mt-0.5"></i>
+                <div class="flex-1 min-w-0">
+                    <h2 class="font-display font-bold text-base mb-1">Diagnostic Gemini</h2>
+                    <p id="geminiDiagnosticMessage" class="text-sm font-bold leading-snug whitespace-pre-wrap break-words"></p>
+                </div>
+                <button type="button" data-action="close-gemini-diagnostic" aria-label="Fermer le diagnostic"
+                    class="text-current opacity-60 hover:opacity-100 p-1 rounded-lg">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+        </div>
+
         <!-- ======================================================= -->
         <!-- ÉTAPE 1 : ACCUEIL, CAPTURE PHOTO, IMPORT & LISTE EXEMPLE -->
         <!-- ======================================================= -->
@@ -223,6 +241,14 @@
                         <i data-lucide="wand-2" class="w-4 h-4 text-emerald-600"></i>
                         <span>Liste d'exemple</span>
                     </button>
+                </div>
+
+                <div class="mt-5 pt-4 border-t-2 border-slate-100">
+                    <button type="button" data-action="test-gemini"
+                        class="px-4 py-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-xs transition-colors">
+                        🔧 Tester la connexion Gemini
+                    </button>
+                    <p class="text-xs text-slate-400 font-semibold mt-2">Utile si la photo ne fonctionne pas : le résultat reste affiché à l'écran.</p>
                 </div>
             </div>
 
@@ -642,7 +668,7 @@
 
     <!-- Pied de page -->
     <footer class="text-center py-4 px-4 text-xs font-bold text-slate-400">
-        Dictée magique • Réviser l'orthographe en douceur et sur papier ✨
+        Dictée magique • Version 14 • Réviser l'orthographe en douceur et sur papier ✨
     </footer>
 
     <script>
@@ -667,9 +693,17 @@
             const worker = localStorage.getItem("orthomagique-worker-url") || WORKER_ENDPOINT;
             return worker + "?model=" + encodeURIComponent(model);
         }
+
+        function geminiDirectUrl(model) {
+            const apiKey = getApiKey();
+            if (!apiKey) return "";
+            return `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        }
+
         const GEMINI_VISION_MODELS = ["gemini-3.5-flash-lite", "gemini-3.6-flash"];
         const GEMINI_TTS_MODEL = "gemini-2.5-flash-preview-tts";
         let lastGeminiError = "";
+        let lastGeminiModel = "";
 
         const DEMO_WORDS = [
             "forêt",
@@ -847,6 +881,49 @@
             }
         }
 
+        function hideGeminiDiagnostic() {
+            const panel = document.getElementById("geminiDiagnostic");
+            if (panel) panel.classList.add("hidden");
+        }
+
+        function showGeminiDiagnostic(message, type = "error") {
+            const panel = document.getElementById("geminiDiagnostic");
+            const msgEl = document.getElementById("geminiDiagnosticMessage");
+            const iconEl = document.getElementById("geminiDiagnosticIcon");
+            if (!panel || !msgEl) return;
+
+            let paletteClass = "bg-rose-50 border-rose-200 text-rose-900";
+            let iconName = "alert-triangle";
+            if (type === "success") {
+                paletteClass = "bg-emerald-50 border-emerald-200 text-emerald-900";
+                iconName = "check-circle";
+            } else if (type === "info") {
+                paletteClass = "bg-sky-50 border-sky-200 text-sky-900";
+                iconName = "info";
+            }
+
+            panel.className = `mb-6 p-4 rounded-2xl border-2 shadow-sm ${paletteClass}`;
+            msgEl.textContent = message;
+            if (iconEl) iconEl.setAttribute("data-lucide", iconName);
+            lucide.createIcons();
+        }
+
+        async function testGeminiConnection() {
+            showGeminiDiagnostic("Test de la connexion Gemini en cours...", "info");
+            const payload = {
+                contents: [{ role: "user", parts: [{ text: `Réponds uniquement avec le JSON {"items":[]}.` }] }],
+                generationConfig: { responseMimeType: "application/json" }
+            };
+            try {
+                const data = await fetchGeminiVision(payload, 20000);
+                const reply = extractGeminiText(data).replace(/\s+/g, " ").slice(0, 160);
+                showGeminiDiagnostic(`Connexion réussie avec ${lastGeminiModel || "Gemini"}. Réponse reçue : ${reply}`, "success");
+            } catch (err) {
+                const message = err && err.message ? err.message : "erreur inconnue";
+                showGeminiDiagnostic(`Échec du test Gemini : ${message}`, "error");
+            }
+        }
+
         // =========================================================================
         // PETITS BRUITAGES LÉGERS (TONE.JS - QCM UNIQUEMENT)
         // =========================================================================
@@ -978,6 +1055,7 @@
             if (!file) return;
 
             hideToast();
+            hideGeminiDiagnostic();
 
             if (!file.type || !file.type.startsWith("image/")) {
                 showToast("Merci de choisir une image valide (JPG, PNG, WEBP...).", "error");
@@ -1013,9 +1091,10 @@
                 switchStep("stepReview");
                 const wordCount = appState.wordsList.length;
                 if (lastGeminiError) {
+                    showGeminiDiagnostic(`Gemini n'a pas pu lire la photo : ${lastGeminiError}\nLes ${wordCount} mot(s) affichés viennent du secours OCR local. Vérifie-les attentivement.`, "error");
                     showToast(`${wordCount} mot(s) reconnu(s) par OCR local, car Gemini a échoué : ${lastGeminiError}. Vérifie la liste avant de jouer.`, "warning");
                 } else {
-                    showToast(`${wordCount} mot(s) reconnu(s) par Gemini ! Vérifie la liste avant de jouer.`, "success");
+                    showToast(`${wordCount} mot(s) reconnu(s) par Gemini (${lastGeminiModel || "modèle inconnu"}) ! Vérifie la liste avant de jouer.`, "success");
                 }
             } catch (err) {
                 console.error("Erreur lors de l'analyse photo :", err);
@@ -1028,6 +1107,7 @@
                     `Impossible d'extraire les mots automatiquement.${details ? ` (${details})` : ""} Tu peux saisir la liste à la main ou essayer la liste d'exemple.`,
                     "warning"
                 );
+                showGeminiDiagnostic(`La reconnaissance a échoué.\n${details || "Aucun détail retourné par le service."}`, "error");
             } finally {
                 event.target.value = "";
             }
@@ -1256,19 +1336,32 @@
 
         async function fetchGeminiVision(payload, timeoutMs = 45000) {
             const errors = [];
-            for (let index = 0; index < GEMINI_VISION_MODELS.length; index++) {
-                const model = GEMINI_VISION_MODELS[index];
+            const attempts = [];
+
+            // Si une clé Google a déjà été enregistrée sur cet appareil, elle sert de secours prioritaire.
+            GEMINI_VISION_MODELS.forEach(model => {
+                const directUrl = geminiDirectUrl(model);
+                if (directUrl) attempts.push({ model, url: directUrl, route: "clé Google" });
+            });
+            GEMINI_VISION_MODELS.forEach(model => {
+                attempts.push({ model, url: geminiUrl(model), route: "worker" });
+            });
+
+            lastGeminiModel = "";
+            for (let index = 0; index < attempts.length; index++) {
+                const attempt = attempts[index];
                 try {
                     if (index > 0) {
-                        showToast("Gemini est indisponible : essai automatique avec le modèle de secours...", "info");
+                        showToast("Gemini est indisponible : essai automatique avec une solution de secours...", "info");
                     }
-                    const data = await fetchWithRetry(geminiUrl(model), payload, 1, timeoutMs);
-                    console.info(`Réponse Gemini reçue avec ${model}.`);
+                    const data = await fetchWithRetry(attempt.url, payload, 1, timeoutMs);
+                    lastGeminiModel = attempt.model;
+                    console.info(`Réponse Gemini reçue avec ${attempt.model} (${attempt.route}).`);
                     return data;
                 } catch (err) {
                     const message = err && err.message ? err.message : "erreur inconnue";
-                    errors.push(`${model} : ${message}`);
-                    console.error(`Échec Gemini avec ${model} :`, err);
+                    errors.push(`${attempt.model} (${attempt.route}) : ${message}`);
+                    console.error(`Échec Gemini avec ${attempt.model} (${attempt.route}) :`, err);
                 }
             }
             throw new Error(errors.join(" | "));
@@ -1432,6 +1525,7 @@ async function extractWordsAndQuizFromImage(base64Data, mimeType) {
                 lastGeminiError = err && err.message ? err.message : "erreur inconnue";
                 console.error("Lecture IA de la photo échouée :", err);
                 showToast("Lecture IA échouée (" + lastGeminiError + ") : essai local...", "warning");
+                showGeminiDiagnostic(`Gemini a échoué : ${lastGeminiError}\nEssai du secours OCR local en cours...`, "error");
             }
             return extractWordsLocalOcr(base64Data, mimeType);
         }
@@ -2328,6 +2422,12 @@ function buildFallbackHint(word) {
                 case "close-toast":
                     hideToast();
                     break;
+                case "close-gemini-diagnostic":
+                    hideGeminiDiagnostic();
+                    break;
+                case "test-gemini":
+                    if (!isDebouncedAction()) testGeminiConnection();
+                    break;
                 case "load-saved-list": {
                     const title = actionEl.getAttribute("data-title") || "";
                     if (!isDebouncedAction()) loadSavedListByTitle(title);
@@ -2509,7 +2609,8 @@ function buildFallbackHint(word) {
             lucide.createIcons();
         });
     
-        document.title += " [v13]";
+        document.title += " [v14]";
         </script>
 </body>
 </html>
+
