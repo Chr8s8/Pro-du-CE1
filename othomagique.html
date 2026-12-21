@@ -365,7 +365,7 @@
                     </span>
                 </div>
 
-                <p class="text-xs font-extrabold uppercase tracking-wider text-sky-500 mb-4">
+                <p id="quizInstruction" class="text-xs font-extrabold uppercase tracking-wider text-sky-500 mb-4">
                     Lis bien l'indice et choisis la bonne orthographe
                 </p>
 
@@ -1591,6 +1591,11 @@ function buildFallbackHint(word) {
 
             // Grande carte d'indice textuel
             document.getElementById("hintText").textContent = current.hint;
+            // Ré-afficher l'indice et la consigne (masqués après la réponse précédente)
+            const hintBox = document.getElementById("hintBox");
+            if (hintBox) hintBox.classList.remove("hidden");
+            const quizInstruction = document.getElementById("quizInstruction");
+            if (quizInstruction) quizInstruction.classList.remove("hidden");
 
             // Masquer le feedback précédent
             const feedbackArea = document.getElementById("feedbackArea");
@@ -1695,7 +1700,18 @@ function buildFallbackHint(word) {
                 : `<span>Mot suivant</span><i data-lucide="arrow-right" class="w-5 h-5"></i>`;
 
             feedbackArea.classList.remove("hidden");
+
+            // Masquer l'indice et la consigne après la réponse : libère de l'espace
+            // pour que le bouton "Mot suivant" reste visible sans scroller (mobile/tablette)
+            const hintBox = document.getElementById("hintBox");
+            if (hintBox) hintBox.classList.add("hidden");
+            const quizInstruction = document.getElementById("quizInstruction");
+            if (quizInstruction) quizInstruction.classList.add("hidden");
+
             lucide.createIcons();
+
+            // Filet de sécurité : ne défile que si le bouton est hors de l'écran
+            nextBtn.scrollIntoView({ behavior: "smooth", block: "nearest" });
         }
 
         function nextQuizQuestion() {
