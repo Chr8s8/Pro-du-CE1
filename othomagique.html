@@ -681,12 +681,57 @@
             "bonhomme"
         ];
 
+        // Compliments variés : {word} est remplacé par le mot de la question.
+        // Le tirage est aléatoire et évite de servir deux fois le même message de suite.
         const PRAISE_MESSAGES = [
             "Bravo ! C'est exactement la bonne orthographe ! 🎉",
             "Super ! Tu as trouvé le bon mot ! ⭐",
             "Génial ! Continue comme ça ! 🚀",
-            "Bien joué ! Ton œil est affûté ! ✨"
+            "Bien joué ! Ton œil est affûté ! ✨",
+            "Tu as bien travaillé, c'est parfait ! 👏",
+            "Tu es un vrai génie de l'orthographe ! 🧠✨",
+            "Tu es vraiment bon en orthographe ! 🏆",
+            "Tu as bien appris, bravo à toi ! 🌟",
+            "Excellent ! Ton cerveau des mots fonctionne à merveille ! 💡",
+            "Magnifique ! Quel sans-faute ! 💯",
+            "Tu gères ! Ce mot n'a plus de secret pour toi ! 😎",
+            "Formidable ! Tu progresses à vue d'œil ! 📈🌈",
+            "Chapeau l'artiste, c'est un sans-faute ! 🎨",
+            "Waouh ! Impressionnant, tu assures ! 🙌",
+            "Parfait ! Tu es sur la bonne voie, champion ! 🏅",
+            "Tu sais bien écrire le mot « {word} » ! ✍️🌟",
+            "Le mot « {word} », tu le connais par cœur maintenant ! ❤️",
+            "« {word} » : orthographié comme un grand ! 🎓",
+            "Bravo, tu as dompté le mot « {word} » ! 🦁",
+            "Le mot « {word} » n'a plus de secret pour toi ! 🔓",
+            "Papa et maman sont fiers de toi ! 💖",
+            "Maman est fière de toi ! 💗",
+            "Papa est fier de toi ! 💙",
+            "Ta maîtresse est fière de toi ! 🍎",
+            "Ta famille est fière de toi ! 🏡❤️",
+            "Ce soir, papa et maman vont voir comme tu as progressé ! 😊"
         ];
+
+        const RETRY_PRAISE_MESSAGES = [
+            "Bravo pour ce rattrapage ! Ce mot est bien validé 🎯✨",
+            "Tu as corrigé ton erreur : c'est ça, un vrai champion ! 💪🌟",
+            "Deuxième essai réussi : tu ne lâches rien, bravo ! 🔥",
+            "Tu as bien appris de ton erreur, super ! 🧠✅",
+            "Persévérant et réussissant : le mot « {word} » est à toi ! 🏅",
+            "Tu t'es accroché et tu as réussi, bravo ! 🌱➡️🌳"
+        ];
+
+        let lastPraiseText = "";
+        function pickPraise(messages, word) {
+            let text = "";
+            // Évite de servir deux fois le même compliment de suite
+            for (let attempt = 0; attempt < 8; attempt++) {
+                text = messages[Math.floor(Math.random() * messages.length)];
+                if (text !== lastPraiseText || messages.length === 1) break;
+            }
+            lastPraiseText = text;
+            return text.split("{word}").join(word || "ce mot");
+        }
 
         // Cache audio en mémoire pour éviter de régénérer les mots déjà prêts
         const audioCache = {};
@@ -1656,8 +1701,8 @@ function buildFallbackHint(word) {
                 updateQuizProgressUI();
 
                 const praise = current.isRetry
-                    ? "Bravo pour ce rattrapage ! Ce mot est bien validé 🎯✨"
-                    : PRAISE_MESSAGES[appState.currentIndex % PRAISE_MESSAGES.length];
+                    ? pickPraise(RETRY_PRAISE_MESSAGES, current.word)
+                    : pickPraise(PRAISE_MESSAGES, current.word);
 
                 feedbackMsg.className = "p-4 rounded-2xl font-bold text-base mb-4 bg-emerald-50 border-2 border-emerald-200 text-emerald-800";
                 feedbackMsg.textContent = praise;
