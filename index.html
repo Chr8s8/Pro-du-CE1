@@ -1,5 +1,3 @@
----
-
 <!doctype html>
 <html lang="fr">
 <head>
@@ -78,22 +76,40 @@
 <main id="app"></main>
 <script>
 /* =================================================================
-   APPLI CE1 FUSIONNÉE : Multiplications + Orthomagique
-   - STATE   : source de vérité unique
-   - ACTIONS : fonctions qui modifient STATE puis render()
-   - VIEWS   : une fonction par écran
-   - Sauvegarde localStorage, repli mémoire si indisponible
+   PRO DU CE1 — ARCHITECTURE "REACT-READY"
+   =================================================================
+   Ce code est du JavaScript vanilla (fonctionne en .html autonome)
+   mais structuré pour migrer vers React sans réécriture majeure.
+
+   CORRESPONDANCES REACT :
+   ┌─────────────────────┬─────────────────────────────────┐
+   │ Pattern ici         │ Équivalent React                │
+   ├─────────────────────┼─────────────────────────────────┤
+   │ createInitialState()│ useState(() => initialState)    │
+   │ dispatch(action)    │ setState / useReducer dispatch  │
+   │ reducers (purs)     │ reducer functions (useReducer)  │
+   │ viewXxx(state)      │ function Xxx({ state }) { JSX } │
+   │ effects[]           │ useEffect(() => {...}, [deps])  │
+   │ render()            │ supprimé (géré par React)       │
+   └─────────────────────┴─────────────────────────────────┘
+
+   RÈGLES RESPECTÉES (anti-patterns React évités) :
+   ✅ État immuable : jamais de mutation directe, toujours une copie
+   ✅ Vues pures : (state) => html, sans side effect ni mutation
+   ✅ Actions pures : (state, payload) => newState
+   ✅ Side effects isolés : localStorage, vibration, focus → zone "effets"
+   ✅ Pas de DOM direct dans les vues : tout passe par le state
    ================================================================= */
 
-// ---------- DONNÉES ----------
+// ============================================================
+// COUCHE 1 : DONNÉES STATIQUES (identique en React)
+// ============================================================
 const AVATARS = ["🦖", "🦕", "🐲", "🦎", "🦊", "🐼", "🦄", "🐢", "🐝", "🐨", "🐬"];
 const EMOJIS = ["🍎", "⭐", "🐟", "🎈", "🍪", "🚗", "🌸", "🦋", "⚽", "🍌"];
 const TABLES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const DEFAULT_NAME = "Maxime";
 const STORAGE_KEY = "appli-ce1-users";
 
-// Orthomagique : séries d'exercices d'orthographe niveau CE1
-// Chaque série = thème + liste de questions (phrase à trou ou mot à choisir)
 const ORTHO_SETS = [
   { id: "son-e", titre: "Le son [é] : é, er, ez", color: "#f59e0b", qs: [
     { phrase: "Léa aime dans___ avec ses amis.", rep: "er", faux: ["ez", "é"] },
@@ -126,12 +142,15 @@ const ORTHO_SETS = [
   { id: "syllabes", titre: "Les syllabes", color: "#ec4899", qs: [
     { phrase: "Combien de syllabes dans « papillon » ?", rep: "3", faux: ["2", "4"] },
     { phrase: "Combien de syllabes dans « école » ?", rep: "3", faux: ["2", "4"] },
-    { phrase: "Combien de syllabes dans « chat » ?", rep: "1", faux: ["2", "3"] },
-    { phrase: "Combien de syllabes dans « ordinateur » ?", rep: "4", faux: ["3", "5"] },
-    { phrase: "Combien de syllabes dans « télé » ?", rep: "2", faux: ["1", "3"] },
+    { phrase: "Combien de syllabes dans « chat ?", rep: "1", faux: ["2", "3"] },
+    { phrase: "Combien de syllabes dans « ordinateur ?", rep: "4", faux: ["3", "5"] },
+    { phrase: "Combien de syllabes dans « télé ?", rep: "2", faux: ["1", "3"] },
   ]},
 ];
 
+// ============================================================
+// COUCHE 2 : UTILITAIRES Purs (identique en React)
+// ============================================================
 const rand = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
 const shuffle = (arr) => {
   const a = [...arr];
@@ -144,49 +163,312 @@ const shuffle = (arr) => {
 const esc = (s) =>
   String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-function buzz(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) {} }
 
-// ---------- PERSISTANCE ----------
-let MEM_USERS = {};
-function loadUsers() {
-  try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || MEM_USERS; }
-  catch (e) { return MEM_USERS; }
-}
-function saveUsers(users) {
-  MEM_USERS = users;
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(users)); } catch (e) {}
+// ============================================================
+// COUCHE 3 : ÉTAT INITIAL (→ useState initial en React)
+// ============================================================
+function createInitialState() {
+  return {
+    screen: "login",
+    users: {},              // chargé depuis localStorage au démarrage
+    current: null,
+    pendingName: DEFAULT_NAME,
+    pendingAvatar: "🦖",
+    // multiplications
+    table: null,
+    quiz: null,             // { t, qs, i, score, done, picked }
+    dec: null,              // { t, m, e, shown, answer }
+    // orthographe
+    orthoSet: null,
+    orthoQuiz: null,        // { i, score, done, picked, qs }
+    // effets à déclencher après render (file d'effets)
+    effects: [],            // ex: [{ type: "focus", id: "name-input" }]
+  };
 }
 
-// ---------- STATE ----------
-const STATE = {
-  screen: "login",        // login | home | mult | decouvrir | entrainer | quiz | ortho | ortho-quiz | result
-  users: loadUsers(),
-  current: null,          // prénom de l'utilisateur actif
-  pendingName: DEFAULT_NAME,
-  pendingAvatar: "🦖",
-  // multiplications
-  table: null, quiz: null,
-  dec: null,
-  // orthomagique
-  orthoSet: null, orthoQuiz: null,
+// ============================================================
+// COUCHE 4 : REDUCERS Purs (→ useReducer en React)
+// Chaque reducer : (state, payload) => NOUVEAU state (jamais de mutation)
+// ============================================================
+
+// --- Navigation ---
+function reducerNavigate(state, screen) {
+  return { ...state, screen };
+}
+
+// --- Login / Users ---
+function reducerPickAvatar(state, avatar) {
+  return {
+    ...state,
+    pendingAvatar: avatar,
+    effects: [...state.effects, { type: "focus", id: "name-input" }],
+  };
+}
+
+function reducerSetPendingName(state, name) {
+  return { ...state, pendingName: name };
+}
+
+function reducerLoginExisting(state, name) {
+  return { ...state, current: name, screen: "home" };
+}
+
+function reducerCreateUser(state, rawName) {
+  const name = (rawName || DEFAULT_NAME).trim().toLowerCase() || DEFAULT_NAME;
+  const users = { ...state.users };
+  if (!users[name]) {
+    users[name] = { avatar: state.pendingAvatar, stars: 0, mult: {}, ortho: {} };
+  } else {
+    users[name] = { ...users[name], avatar: state.pendingAvatar };
+  }
+  return {
+    ...state,
+    users,
+    current: name,
+    pendingName: cap(name),
+    screen: "home",
+    effects: [...state.effects, { type: "saveUsers", users }],
+  };
+}
+
+function reducerLogout(state) {
+  return { ...state, screen: "login", current: null, pendingName: DEFAULT_NAME };
+}
+
+// --- Multiplications : Découverte ---
+function reducerStartDec(state) {
+  const t = TABLES[rand(0, 9)];
+  const m = rand(2, 9);
+  const e = EMOJIS[rand(0, 9)];
+  return {
+    ...state,
+    dec: { t, m, e, shown: 1, answer: null },
+    screen: "decouvrir",
+  };
+}
+
+function reducerDecMore(state) {
+  if (!state.dec) return state;
+  const shown = state.dec.shown < state.dec.m ? state.dec.shown + 1 : 1;
+  return { ...state, dec: { ...state.dec, shown } };
+}
+
+function reducerDecReveal(state) {
+  if (!state.dec) return state;
+  const users = addStarsToUsers(state.users, state.current, 1);
+  return {
+    ...state,
+    users,
+    dec: { ...state.dec, answer: true },
+    effects: [
+      ...state.effects,
+      { type: "saveUsers", users },
+      { type: "buzz", pattern: 30 },
+    ],
+  };
+}
+
+// --- Multiplications : Quiz ---
+function reducerStartQuiz(state, t) {
+  const qs = shuffle(
+    Array.from({ length: 10 }, (_, i) => {
+      const a = i + 1;
+      const b = t;
+      return {
+        a,
+        b,
+        rep: a * b,
+        opts: shuffle([a * b, a * b + t, Math.max(1, a * b - t), a * b + rand(1, 3)]),
+      };
+    })
+  );
+  return {
+    ...state,
+    quiz: { t, qs, i: 0, score: 0, done: false, picked: null },
+    screen: "quiz",
+  };
+}
+
+function reducerAnswerQuiz(state, choice) {
+  const quiz = state.quiz;
+  if (!quiz || quiz.picked !== null) return state;
+  const q = quiz.qs[quiz.i];
+  const correct = choice === q.rep;
+  const newQuiz = {
+    ...quiz,
+    picked: choice,
+    score: correct ? quiz.score + 1 : quiz.score,
+  };
+  let users = state.users;
+  const effects = [...state.effects];
+  if (correct) {
+    users = addStarsToUsers(users, state.current, 1);
+    effects.push({ type: "saveUsers", users }, { type: "buzz", pattern: 30 });
+  } else {
+    effects.push({ type: "buzz", pattern: [60, 40, 60] });
+  }
+  return { ...state, quiz: newQuiz, users, effects };
+}
+
+function reducerNextQuiz(state) {
+  const quiz = state.quiz;
+  if (!quiz) return state;
+  const nextI = quiz.i + 1;
+  const done = nextI >= 10;
+  let users = state.users;
+  const effects = [...state.effects];
+
+  // Sauvegarde du score de fin de quiz (side effect sorti de la vue !)
+  if (done) {
+    const prev = (users[state.current]?.mult || {})[quiz.t];
+    const prevScore = prev?.score ?? -1;
+    const bestScore = Math.max(prevScore, quiz.score);
+    users = {
+      ...users,
+      [state.current]: {
+        ...users[state.current],
+        mult: { ...users[state.current].mult, [quiz.t]: { score: bestScore } },
+      },
+    };
+    effects.push({ type: "saveUsers", users });
+  }
+
+  return {
+    ...state,
+    users,
+    quiz: { ...quiz, picked: null, i: nextI, done },
+    effects,
+  };
+}
+
+// --- Orthographe ---
+function reducerStartOrtho(state, setId) {
+  const set = ORTHO_SETS.find((s) => s.id === setId);
+  if (!set) return state;
+  // Pré-calcul des options une seule fois (plus de cache mutationnel dans les vues)
+  const qs = set.qs.map((q) => ({
+    ...q,
+    opts: shuffle(q.mot ? [q.mot, ...q.faux] : [q.rep, ...q.faux]),
+  }));
+  return {
+    ...state,
+    orthoSet: set,
+    orthoQuiz: { i: 0, score: 0, done: false, picked: null, qs },
+    screen: "ortho-quiz",
+  };
+}
+
+function reducerAnswerOrtho(state, choice) {
+  const quiz = state.orthoQuiz;
+  if (!quiz || quiz.picked !== null) return state;
+  const q = quiz.qs[quiz.i];
+  const good = q.mot || q.rep;
+  const correct = choice === good;
+  const effects = [...state.effects];
+  effects.push({ type: "buzz", pattern: correct ? 30 : [60, 40, 60] });
+  return {
+    ...state,
+    orthoQuiz: {
+      ...quiz,
+      picked: choice,
+      score: correct ? quiz.score + 1 : quiz.score,
+    },
+    effects,
+  };
+}
+
+function reducerNextOrtho(state) {
+  const quiz = state.orthoQuiz;
+  const set = state.orthoSet;
+  if (!quiz || !set) return state;
+  const nextI = quiz.i + 1;
+  const done = nextI >= quiz.qs.length;
+  let users = state.users;
+  const effects = [...state.effects];
+
+  // Sauvegarde de fin de quiz ortho (sortie de la vue !)
+  if (done) {
+    const n = quiz.qs.length;
+    const gained = quiz.score >= n - 1 ? 1 : quiz.score >= Math.ceil(n / 2) ? 1 : 0;
+    if (gained) {
+      const user = users[state.current];
+      const rec = (user.ortho || {})[set.id] || { stars: 0 };
+      const newRec = { stars: Math.min(3, rec.stars + gained) };
+      users = {
+        ...users,
+        [state.current]: {
+          ...user,
+          stars: (user.stars || 0) + gained,
+          ortho: { ...user.ortho, [set.id]: newRec },
+        },
+      };
+      effects.push({ type: "saveUsers", users });
+    }
+  }
+
+  return {
+    ...state,
+    users,
+    orthoQuiz: { ...quiz, picked: null, i: nextI, done },
+    effects,
+  };
+}
+
+// --- Helper pur pour ajouter des étoiles ---
+function addStarsToUsers(users, current, n) {
+  const user = users[current];
+  if (!user) return users;
+  return {
+    ...users,
+    [current]: { ...user, stars: (user.stars || 0) + n },
+  };
+}
+
+// ============================================================
+// COUCHE 5 : DISPATCH CENTRAL (→ useReducer dispatch en React)
+// ============================================================
+const REDUCERS = {
+  NAVIGATE: reducerNavigate,
+  PICK_AVATAR: reducerPickAvatar,
+  SET_PENDING_NAME: reducerSetPendingName,
+  LOGIN_EXISTING: reducerLoginExisting,
+  CREATE_USER: reducerCreateUser,
+  LOGOUT: reducerLogout,
+  START_DEC: reducerStartDec,
+  DEC_MORE: reducerDecMore,
+  DEC_REVEAL: reducerDecReveal,
+  START_QUIZ: reducerStartQuiz,
+  ANSWER_QUIZ: reducerAnswerQuiz,
+  NEXT_QUIZ: reducerNextQuiz,
+  START_ORTHO: reducerStartOrtho,
+  ANSWER_ORTHO: reducerAnswerOrtho,
+  NEXT_ORTHO: reducerNextOrtho,
 };
 
-function me() { return STATE.users[STATE.current] || null; }
-function addStars(n) {
-  const u = me();
-  if (!u) return;
-  u.stars = (u.stars || 0) + n;
-  saveUsers(STATE.users);
+// ============================================================
+// COUCHE 6 : VUES PURES (→ composants React en migration)
+// Signature : (state) => string HTML
+// AUCUN side effect, AUCUNE mutation du state
+// ============================================================
+
+// --- Helper de vue pur ---
+function medalFor(user, t) {
+  const r = (user?.mult || {})[t];
+  if (!r) return "";
+  if (r.score === 10) return "🥇";
+  if (r.score >= 8) return "🥈";
+  if (r.score >= 6) return "🥉";
+  return "";
 }
 
-// ---------- LOGIN ----------
-function viewLogin() {
-  const names = Object.keys(STATE.users);
+// --- Login (→ <LoginScreen>) ---
+function viewLogin(state) {
+  const names = Object.keys(state.users);
   const existing = names.length
     ? `<h2>Qui veut jouer ?</h2>
        <div class="row">${names.map((n) =>
-          `<div class="user-chip" onclick="loginExisting('${esc(n)}')">
-             ${STATE.users[n].avatar} ${esc(cap(n))} <span class="stars">${STATE.users[n].stars || 0} ⭐</span>
+          `<div class="user-chip" data-action="LOGIN_EXISTING" data-payload="${esc(n)}">
+             ${state.users[n].avatar} ${esc(cap(n))} <span class="stars">${state.users[n].stars || 0} ⭐</span>
            </div>`).join("")}</div>
        <p class="muted">— ou —</p>`
     : "";
@@ -197,104 +479,78 @@ function viewLogin() {
       ${existing}
       <div class="center">
         <h2>Nouveau joueur</h2>
-        <input id="name-input" type="text" placeholder="Ton prénom" value="${esc(STATE.pendingName)}" maxlength="20" />
+        <input id="name-input" type="text" placeholder="Ton prénom"
+               value="${esc(state.pendingName)}" maxlength="20"
+               data-action="SET_PENDING_NAME" data-event="input" />
         <div class="row" style="margin-top:12px">
-          ${AVATARS.map((a, i) =>
-            `<button class="avatar-btn ${a === STATE.pendingAvatar ? "selected" : ""}"
-                     onclick="pickAvatar('${a}')">${a}</button>`).join("")}
+          ${AVATARS.map((a) =>
+            `<button class="avatar-btn ${a === state.pendingAvatar ? "selected" : ""}"
+                     data-action="PICK_AVATAR" data-payload="${a}">${a}</button>`).join("")}
         </div>
         <div style="margin-top:14px">
-          <button class="big" onclick="createUser()">C'est parti ! 🚀</button>
+          <button class="big" data-action="CREATE_USER" data-payload="__NAME_INPUT__">C'est parti ! 🚀</button>
         </div>
       </div>
     </div>`;
 }
-function pickAvatar(a) { STATE.pendingAvatar = a; render(); document.getElementById("name-input").focus(); }
-function loginExisting(name) { STATE.current = name; STATE.screen = "home"; render(); }
-function createUser() {
-  const input = document.getElementById("name-input");
-  let name = (input.value || DEFAULT_NAME).trim() || DEFAULT_NAME;
-  name = name.toLowerCase();
-  if (!STATE.users[name]) STATE.users[name] = { avatar: STATE.pendingAvatar, stars: 0, mult: {}, ortho: {} };
-  else STATE.users[name].avatar = STATE.pendingAvatar;
-  saveUsers(STATE.users);
-  STATE.current = name;
-  STATE.pendingName = cap(name);
-  STATE.screen = "home";
-  render();
-}
 
-// ---------- ACCUEIL ----------
-function viewHome() {
-  const u = me();
+// --- Accueil (→ <HomeScreen>) ---
+function viewHome(state) {
+  const u = state.users[state.current];
+  if (!u) return viewLogin(state);
   return `
     <div class="card col">
       <div class="topbar">
-        <h1 style="margin:0">${u.avatar} Salut ${esc(cap(STATE.current))} !</h1>
+        <h1 style="margin:0">${u.avatar} Salut ${esc(cap(state.current))} !</h1>
         <span class="stars">${u.stars || 0} ⭐</span>
       </div>
       <p class="muted">Que veux-tu faire aujourd'hui ?</p>
       <div class="row">
-        <div class="app-tile tile-mult" onclick="go('mult')">
+        <div class="app-tile tile-mult" data-action="NAVIGATE" data-payload="mult">
           <span class="em">✖️</span>
           <strong>Multiplications</strong>
           <p>Découverte et entraînement, tables de 1 à 10</p>
         </div>
-        <div class="app-tile tile-ortho" onclick="go('ortho')">
+        <div class="app-tile tile-ortho" data-action="NAVIGATE" data-payload="ortho">
           <span class="em">🪄</span>
           <strong>Orthographe</strong>
           <p>Deviens un magicien des mots !</p>
         </div>
-        <div class="app-tile tile-ortho" style="background:linear-gradient(140deg,#8b5cf6,#6d28d9)" onclick="window.open('othomagique.html','_blank')">
+        <div class="app-tile tile-ortho" style="background:linear-gradient(140deg,#8b5cf6,#6d28d9)"
+             data-action="OPEN_DICT" data-payload="othomagique.html">
           <span class="em">🧙</span>
           <strong>Dictée magique</strong>
           <p>L'appli originale, dans un nouvel onglet</p>
         </div>
       </div>
-      <button class="ghost" onclick="logout()">🔄 Changer d'utilisateur</button>
+      <button class="ghost" data-action="LOGOUT">🔄 Changer d'utilisateur</button>
     </div>`;
 }
-function go(screen) { STATE.screen = screen; render(); }
-function logout() { STATE.screen = "login"; STATE.pendingName = DEFAULT_NAME; render(); }
 
-// ---------- MULTIPLICATIONS ----------
-function medalFor(u, t) {
-  const r = (u.mult || {})[t];
-  if (!r) return "";
-  if (r.score === 10) return "🥇";
-  if (r.score >= 8) return "🥈";
-  if (r.score >= 6) return "🥉";
-  return "";
-}
-function viewMult() {
-  const u = me();
+// --- Menu Multiplications (→ <MultMenu>) ---
+function viewMult(state) {
+  const u = state.users[state.current];
   return `
     <div class="card col">
       <h1>✖️ Multiplications</h1>
       <div class="row">
-        <button class="big" onclick="startDec()">🔎 Mode Découverte</button>
-        <button class="big" onclick="go('entrainer')">🏋️ Mode Entraînement</button>
+        <button class="big" data-action="START_DEC">🔎 Mode Découverte</button>
+        <button class="big" data-action="NAVIGATE" data-payload="entrainer">🏋️ Mode Entraînement</button>
       </div>
       <h2 class="center" style="margin-top:18px">Choisis ta table</h2>
       <div class="grid">
         ${TABLES.map((t) =>
-          `<button class="table-btn" onclick="startQuiz(${t})">
+          `<button class="table-btn" data-action="START_QUIZ" data-payload="${t}">
              ${t} <span class="medal">${medalFor(u, t)}</span>
            </button>`).join("")}
       </div>
-      <button class="ghost" onclick="go('home')">⬅️ Accueil</button>
+      <button class="ghost" data-action="NAVIGATE" data-payload="home">⬅️ Accueil</button>
     </div>`;
 }
 
-// Mode Découverte : visualisation de groupes
-function startDec() {
-  const t = TABLES[rand(0, 9)], m = rand(2, 9), e = EMOJIS[rand(0, 9)];
-  STATE.dec = { t, m, e, shown: 1, answer: null };
-  STATE.screen = "decouvrir";
-  render();
-}
-function viewDecouvrir() {
-  const { t, m, e, shown, answer } = STATE.dec;
+// --- Découverte (→ <DiscoveryView>) ---
+function viewDecouvrir(state) {
+  const { t, m, e, shown, answer } = state.dec;
   return `
     <div class="card col">
       <h1>🔎 Découverte</h1>
@@ -307,62 +563,40 @@ function viewDecouvrir() {
       </div>
       ${answer === null
         ? `<div class="row">
-             <button class="ghost" onclick="decMore()">➕ Un groupe de plus</button>
-             <button class="big" onclick="decReveal()">Que voit-on ? 🤔</button>
+             <button class="ghost" data-action="DEC_MORE">➕ Un groupe de plus</button>
+             <button class="big" data-action="DEC_REVEAL">Que voit-on ? 🤔</button>
            </div>`
         : `<p class="center" style="font-size:1.4rem">
              ${t} × ${m} = <strong>${t * m}</strong>
            </p>
            <div class="row">
-             <button class="ghost" onclick="startDec()">🔁 Autre multiplication</button>
-             <button class="ghost" onclick="go('mult')">⬅️ Retour</button>
+             <button class="ghost" data-action="START_DEC">🔁 Autre multiplication</button>
+             <button class="ghost" data-action="NAVIGATE" data-payload="mult">⬅️ Retour</button>
            </div>`}
     </div>`;
 }
-function decMore() {
-  if (STATE.dec.shown < STATE.dec.m) STATE.dec.shown++;
-  else STATE.dec.shown = 1;
-  render();
-}
-function decReveal() {
-  STATE.dec.answer = true;
-  addStars(1);
-  buzz(30);
-  render();
-}
 
-// Mode Entraînement : quiz
-function startQuiz(t) {
-  const qs = shuffle(Array.from({ length: 10 }, (_, i) => {
-    const a = i + 1, b = t;
-    return { a, b, rep: a * b,
-             opts: shuffle([a * b, a * b + t, Math.max(1, a * b - t), a * b + rand(1, 3)]) };
-  }));
-  STATE.quiz = { t, qs, i: 0, score: 0, done: false, picked: null };
-  STATE.screen = "quiz";
-  render();
-}
-function viewQuiz() {
-  const { t, qs, i, score, done, picked } = STATE.quiz;
+// --- Quiz Multiplications (→ <QuizView>) ---
+function viewQuiz(state) {
+  const { t, qs, i, score, done, picked } = state.quiz;
+  const currentName = cap(state.current);
+
   if (done) {
-    const u = me();
-    const prev = (u.mult || {})[t] || { score: -1 };
-    u.mult[t] = { score: Math.max(prev.score || 0, score) };
-    saveUsers(STATE.users);
     return `
       <div class="card col center">
         <h1>${score === 10 ? "🥇" : score >= 8 ? "🥈" : score >= 6 ? "🥉" : "💪"}</h1>
         <p style="font-size:1.3rem">Table de ${t} : <strong>${score}/10</strong></p>
-        ${score === 10 ? `<p class="feedback ok">Tu maîtrises cette table, ${esc(cap(STATE.current))} ! 🥇</p>` : ""}
-        ${score >= 8 && score < 10 ? `<p class="feedback ok">Super ${esc(cap(STATE.current))} ! Presque parfait ! 🌟</p>` : ""}
+        ${score === 10 ? `<p class="feedback ok">Tu maîtrises cette table, ${esc(currentName)} ! 🥇</p>` : ""}
+        ${score >= 8 && score < 10 ? `<p class="feedback ok">Super ${esc(currentName)} ! Presque parfait ! 🌟</p>` : ""}
         ${score < 6 ? `<p class="feedback ko">Continue à t'entraîner, tu vas y arriver ! 💪</p>` : ""}
         <div class="row">
-          <button class="big" onclick="startQuiz(${t})">🔁 Rejouer</button>
-          <button class="ghost" onclick="go('mult')">⬅️ Autre table</button>
-          <button class="ghost" onclick="go('home')">🏠 Accueil</button>
+          <button class="big" data-action="START_QUIZ" data-payload="${t}">🔁 Rejouer</button>
+          <button class="ghost" data-action="NAVIGATE" data-payload="mult">⬅️ Autre table</button>
+          <button class="ghost" data-action="NAVIGATE" data-payload="home">🏠 Accueil</button>
         </div>
       </div>`;
   }
+
   const q = qs[i];
   return `
     <div class="card col">
@@ -382,127 +616,91 @@ function viewQuiz() {
             else if (o === picked) cls = "wrong";
           }
           return `<button class="${cls}" ${picked !== null ? "disabled" : ""}
-                  onclick="answerQuiz(${o})">${o}</button>`;
+                  data-action="ANSWER_QUIZ" data-payload="${o}">${o}</button>`;
         }).join("")}
       </div>
       ${picked !== null
         ? `<p class="feedback ${picked === q.rep ? "ok" : "ko"}">
              ${picked === q.rep
-               ? `✅ Super ${esc(cap(STATE.current))} ! +1 ⭐`
+               ? `✅ Super ${esc(currentName)} ! +1 ⭐`
                : `❌ La bonne réponse était ${q.rep}`}
            </p>
-           <div class="center"><button class="big" onclick="nextQuiz()">Suivant ➡️</button></div>`
+           <div class="center"><button class="big" data-action="NEXT_QUIZ">Suivant ➡️</button></div>`
         : `<p class="feedback"></p>`}
-      <button class="ghost" onclick="go('mult')">⬅️ Quitter</button>
+      <button class="ghost" data-action="NAVIGATE" data-payload="mult">⬅️ Quitter</button>
     </div>`;
 }
-function answerQuiz(o) {
-  if (STATE.quiz.picked !== null) return;
-  STATE.quiz.picked = o;
-  if (o === STATE.quiz.qs[STATE.quiz.i].rep) { STATE.quiz.score++; addStars(1); buzz(30); }
-  else buzz([60, 40, 60]);
-  render();
-}
-function nextQuiz() {
-  STATE.quiz.picked = null;
-  STATE.quiz.i++;
-  if (STATE.quiz.i >= 10) STATE.quiz.done = true;
-  render();
-}
 
-// ---------- ORTHOMAGIQUE ----------
-function viewOrtho() {
-  const u = me();
+// --- Menu Orthographe (→ <OrthoMenu>) ---
+function viewOrtho(state) {
+  const u = state.users[state.current];
   return `
     <div class="card col">
       <h1>🪄 Orthographe</h1>
       <p class="muted">Choisis ton sort d'orthographe !</p>
       <div class="grid">
-        ${ORTHO_SETS.map((s) =>
-          `<button class="table-btn" style="background:${s.color}22; color:${s.color}; border:2px solid ${s.color}"
-                   onclick="startOrtho('${s.id}')">
+        ${ORTHO_SETS.map((s) => {
+          const stars = ((u?.ortho || {})[s.id] || {}).stars || 0;
+          return `<button class="table-btn" style="background:${s.color}22; color:${s.color}; border:2px solid ${s.color}"
+                   data-action="START_ORTHO" data-payload="${s.id}">
              ${s.titre}
-             <span class="medal">${((u.ortho || {})[s.id] || {}).stars ? "⭐".repeat(Math.min(3, ((u.ortho||{})[s.id]).stars)) : ""}</span>
-           </button>`).join("")}
+             <span class="medal">${stars ? "⭐".repeat(Math.min(3, stars)) : ""}</span>
+           </button>`;
+        }).join("")}
       </div>
-      <button class="ghost" onclick="go('home')">⬅️ Accueil</button>
+      <button class="ghost" data-action="NAVIGATE" data-payload="home">⬅️ Accueil</button>
     </div>`;
 }
-function startOrtho(id) {
-  const set = ORTHO_SETS.find((s) => s.id === id);
-  STATE.orthoSet = set;
-  STATE.orthoQuiz = { i: 0, score: 0, done: false, picked: null, qs: set.qs.map((q) => ({ ...q, opts: null })) };
-  STATE.screen = "ortho-quiz";
-  render();
-}
-function orthoQuestionHtml(q) {
+
+// --- Question Ortho : corps de question pur (→ sous-composant) ---
+function orthoQuestionBody(q) {
   if (q.mot) {
-    // "Quel est le mot bien écrit ?" parmi 3
-    if (!q.opts) q.opts = shuffle([q.mot, ...q.faux]);
-    return `<p class="center muted">Quel mot est bien écrit ?</p>
-            <p class="word-list">${q.opts.map((o, idx) =>
-              `<span class="word-card">${esc(o)}</span>`).join(" ")}</p>`;
+    return `<p class="center muted">Quel mot est bien écrit ?</p>`;
   }
   if (q.rep && q.phrase && q.phrase.includes("___")) {
-    if (!q.opts) q.opts = shuffle([q.rep, ...q.faux]);
     return `<p class="center" style="font-size:1.3rem; margin:14px 0">
               ${esc(q.phrase).replace("___", "______")}
             </p>`;
   }
-  // Question directe (syllabes) ou homophones phrase+rep
-  if (!q.opts) q.opts = shuffle([q.rep, ...q.faux]);
   return `<p class="center" style="font-size:1.25rem; margin:14px 0">${esc(q.phrase || "")}</p>`;
 }
-function viewOrthoQuiz() {
-  const quiz = STATE.orthoQuiz, set = STATE.orthoSet;
+
+// --- Quiz Orthographe (→ <OrthoQuizView>) ---
+function viewOrthoQuiz(state) {
+  const quiz = state.orthoQuiz;
+  const set = state.orthoSet;
   const n = quiz.qs.length;
+  const currentName = cap(state.current);
+
   if (quiz.done) {
-    const u = me();
-    const rec = (u.ortho || {})[set.id] || { stars: 0 };
-    const gained = quiz.score >= n - 1 ? 1 : quiz.score >= Math.ceil(n / 2) ? 1 : 0;
-    if (gained) {
-      rec.stars = Math.min(3, rec.stars + gained);
-      u.ortho[set.id] = rec;
-      addStars(gained);
-      saveUsers(STATE.users);
-    }
     return `
       <div class="card col center">
         <h1>${quiz.score === n ? "🏆" : quiz.score >= n - 1 ? "🌟" : "💪"}</h1>
         <p style="font-size:1.3rem">${set.titre} : <strong>${quiz.score}/${n}</strong></p>
-        ${quiz.score === n ? `<p class="feedback ok">Magique, ${esc(cap(STATE.current))} ! Tu es un vrai magicien des mots ! 🪄</p>` : ""}
-        ${quiz.score < n && quiz.score >= n - 2 ? `<p class="feedback ok">Presque parfait, ${esc(cap(STATE.current))} !</p>` : ""}
+        ${quiz.score === n ? `<p class="feedback ok">Magique, ${esc(currentName)} ! Tu es un vrai magicien des mots ! 🪄</p>` : ""}
+        ${quiz.score < n && quiz.score >= n - 2 ? `<p class="feedback ok">Presque parfait, ${esc(currentName)} !</p>` : ""}
         ${quiz.score < n - 2 ? `<p class="feedback ko">Reviens t'entraîner, le sort n'est pas encore maîtrisé !</p>` : ""}
         <div class="row">
-          <button class="big" onclick="startOrtho('${set.id}')">🔁 Rejouer</button>
-          <button class="ghost" onclick="go('ortho')">⬅️ Autre série</button>
-          <button class="ghost" onclick="go('home')">🏠 Accueil</button>
+          <button class="big" data-action="START_ORTHO" data-payload="${set.id}">🔁 Rejouer</button>
+          <button class="ghost" data-action="NAVIGATE" data-payload="ortho">⬅️ Autre série</button>
+          <button class="ghost" data-action="NAVIGATE" data-payload="home">🏠 Accueil</button>
         </div>
       </div>`;
   }
+
   const q = quiz.qs[quiz.i];
-  const questionBody = orthoQuestionHtml(q);
-  // Pour les questions "mot bien écrit", on répond en cliquant un mot
-  const answersHtml = q.mot
-    ? `<div class="answer-btns">${q.opts.map((o) => {
-        let cls = "";
-        if (quiz.picked !== null) {
-          if (o === q.mot) cls = "correct";
-          else if (o === quiz.picked) cls = "wrong";
-        }
-        return `<button class="${cls}" ${quiz.picked !== null ? "disabled" : ""}
-                onclick="answerOrtho('${esc(o).replace(/'/g, "\\'")}')">${esc(o)}</button>`;
-      }).join("")}</div>`
-    : `<div class="answer-btns">${q.opts.map((o) => {
-        let cls = "";
-        if (quiz.picked !== null) {
-          if (o === q.rep) cls = "correct";
-          else if (o === quiz.picked) cls = "wrong";
-        }
-        return `<button class="${cls}" ${quiz.picked !== null ? "disabled" : ""}
-                onclick="answerOrtho('${esc(o).replace(/'/g, "\\'")}')">${esc(o)}</button>`;
-      }).join("")}</div>`;
   const good = q.mot || q.rep;
+
+  const answersHtml = `<div class="answer-btns">${q.opts.map((o) => {
+    let cls = "";
+    if (quiz.picked !== null) {
+      if (o === good) cls = "correct";
+      else if (o === quiz.picked) cls = "wrong";
+    }
+    return `<button class="${cls}" ${quiz.picked !== null ? "disabled" : ""}
+            data-action="ANSWER_ORTHO" data-payload="${esc(o)}">${esc(o)}</button>`;
+  }).join("")}</div>`;
+
   return `
     <div class="card col">
       <div class="topbar">
@@ -510,50 +708,126 @@ function viewOrthoQuiz() {
         <span>Question ${quiz.i + 1}/${n}</span>
       </div>
       <div class="progress"><div style="width:${(quiz.i / n) * 100}%"></div></div>
-      ${questionBody}
+      ${orthoQuestionBody(q)}
       ${answersHtml}
       ${quiz.picked !== null
         ? `<p class="feedback ${quiz.picked === good ? "ok" : "ko"}">
              ${quiz.picked === good
-               ? `✅ Bravo ${esc(cap(STATE.current))} !`
+               ? `✅ Bravo ${esc(currentName)} !`
                : `❌ La bonne réponse était « ${esc(good)} »`}
            </p>
-           <div class="center"><button class="big" onclick="nextOrtho()">Suivant ➡️</button></div>`
+           <div class="center"><button class="big" data-action="NEXT_ORTHO">Suivant ➡️</button></div>`
         : `<p class="feedback"></p>`}
-      <button class="ghost" onclick="go('ortho')">⬅️ Quitter</button>
+      <button class="ghost" data-action="NAVIGATE" data-payload="ortho">⬅️ Quitter</button>
     </div>`;
 }
-function answerOrtho(o) {
-  const quiz = STATE.orthoQuiz;
-  if (quiz.picked !== null) return;
-  quiz.picked = o;
-  const q = quiz.qs[quiz.i];
-  const good = q.mot || q.rep;
-  if (o === good) { quiz.score++; buzz(30); } else buzz([60, 40, 60]);
-  render();
+
+// --- Registry des vues (→ routage React) ---
+const VIEWS = {
+  login: viewLogin,
+  home: viewHome,
+  mult: viewMult,
+  entrainer: viewMult,
+  decouvrir: viewDecouvrir,
+  quiz: viewQuiz,
+  ortho: viewOrtho,
+  "ortho-quiz": viewOrthoQuiz,
+};
+
+// ============================================================
+// COUCHE 7 : EFFETS (→ useEffect en React)
+// Seuls endroits où le "monde extérieur" est touché
+// ============================================================
+function runEffects(effects) {
+  for (const fx of effects) {
+    switch (fx.type) {
+      case "saveUsers":
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(fx.users)); } catch (e) {}
+        break;
+      case "buzz":
+        try { if (navigator.vibrate) navigator.vibrate(fx.pattern); } catch (e) {}
+        break;
+      case "focus":
+        try { document.getElementById(fx.id)?.focus(); } catch (e) {}
+        break;
+    }
+  }
 }
-function nextOrtho() {
-  const quiz = STATE.orthoQuiz;
-  quiz.picked = null;
-  quiz.i++;
-  if (quiz.i >= quiz.qs.length) quiz.done = true;
+
+// ============================================================
+// COUCHE 8 : STORE + RENDER (supprimés en React)
+// Le store simule useReducer, render simule le re-render React
+// ============================================================
+let state = createInitialState();
+
+// Chargement initial des users (→ useEffect au mount en React)
+function initState() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    if (saved) state = { ...state, users: saved };
+  } catch (e) {}
+}
+
+function dispatch(actionType, payload) {
+  const reducer = REDUCERS[actionType];
+  if (!reducer) return;
+
+  // Cas spécial : CREATE_USER récupère la valeur de l'input
+  let actualPayload = payload;
+  if (actionType === "CREATE_USER" && payload === "__NAME_INPUT__") {
+    actualPayload = document.getElementById("name-input")?.value || DEFAULT_NAME;
+  }
+
+  const newState = reducer(state, actualPayload);
+
+  // Garde-fou : si pas d'utilisateur connecté, retour au login
+  if (newState.screen !== "login" && !newState.users[newState.current]) {
+    newState.screen = "login";
+  }
+
+  // Exécuter les effets AVANT de mettre à jour le state (ils en dépendant)
+  runEffects(newState.effects || []);
+
+  // Nouveau state sans la file d'effets (elle est consommée)
+  state = { ...newState, effects: [] };
+
   render();
 }
 
-// ---------- RENDER ----------
-const VIEWS = {
-  login: viewLogin, home: viewHome, mult: viewMult,
-  decouvrir: viewDecouvrir, quiz: viewQuiz,
-  ortho: viewOrtho, "ortho-quiz": viewOrthoQuiz,
-  entrainer: viewMult, // l'écran "entrainer" montre les tables (le mode découverte est lancé par bouton)
-  result: viewMult,
-};
 function render() {
   const app = document.getElementById("app");
-  if (STATE.screen !== "login" && !me()) STATE.screen = "login";
-  app.innerHTML = (VIEWS[STATE.screen] || viewLogin)();
+  const view = VIEWS[state.screen] || viewLogin;
+  app.innerHTML = view(state);
   window.scrollTo(0, 0);
 }
+
+// ============================================================
+// COUCHE 9 : DÉLÉGATION D'ÉVÉNEMENTS (→ props onClick en React)
+// Un seul listener global au lieu de onclick inline partout
+// ============================================================
+document.addEventListener("click", (e) => {
+  const el = e.target.closest("[data-action]");
+  if (!el) return;
+  const action = el.dataset.action;
+  const payload = el.dataset.payload;
+
+  if (action === "OPEN_DICT") {
+    window.open(payload, "_blank");
+    return;
+  }
+  dispatch(action, payload);
+});
+
+document.addEventListener("input", (e) => {
+  const el = e.target.closest("[data-action][data-event='input']");
+  if (!el) return;
+  dispatch(el.dataset.action, el.value);
+});
+
+// ============================================================
+// DÉMARRAGE
+// ============================================================
+initState();
 render();
 </script>
 </body>
